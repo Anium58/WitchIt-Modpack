@@ -1,0 +1,356 @@
+-- Imposturous on a custom map. The host reads the markers once the layout is loaded, builds the
+-- replicated actors and publishes the markers; every machine builds its own local actors from them.
+-- State per world: nil (not built) -> built {markers, actors by role}. Nothing runs on a timer.
+return function(R,C,D,B)
+    local M={}
+    local hooks=C.scoped(function(s) return s.mode==D.ID end)
+    local IMP=D.IMP
+    local BLOCKS='/Game/Blueprints/StaticProps/Placeable/BP_PlaceableStaticProp.BP_PlaceableStaticProp_C'
+    local STATE=IMP..'B_ImpostorGameState.B_ImpostorGameState_C'
+    local PICKER='/Game/Blueprints/B_RandomPropLayoutPicker.B_RandomPropLayoutPicker_C'
+    local system=StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
+    local built
+    local function log(fmt,...) R.log('Imposturous',fmt,...) end
+    local function imposturous() return C.session().mode==D.ID end
+
+    -- Markers: blocks carrying an `anium.imp` record.
+    function M.markers()
+        local out={}
+        for _,row in ipairs(D.MM.markers(D.ID)) do
+            local a,rec=row.actor,row.info
+            do
+                local l,o=a:K2_GetActorLocation(),a:K2_GetActorRotation()
+                out[#out+1]={actor=a,key=a:GetAddress(),rec=rec,x=l.X,y=l.Y,z=l.Z,yaw=o.Yaw,pitch=o.Pitch,roll=o.Roll}
+            end
+        end
+        return out
+    end
+    local function starts()
+        local out={}
+        for _,team in ipairs({'hunter','witch'}) do
+            for _,a in ipairs(C.starts(team)) do out[#out+1]=a:K2_GetActorLocation() end
+        end
+        return out
+    end
+    -- Marker blocks are placeholders: hidden for everyone (the host's flag replicates, and the host keeps
+    -- them relevant so late joiners still get them), without collision on every machine.
+    local function hide(markers,host)
+        for _,m in ipairs(markers) do
+            if host then m.actor.bAlwaysRelevant=true;m.actor:SetActorHiddenInGame(true) end
+            m.actor:SetActorEnableCollision(false)
+        end
+    end
+    -- Lift a spawned actor so the bottom of its mesh rests on the marker point.
+    local function lift(actor,component,floor)
+        local origin,extent,radius={},{},{}
+        system:GetComponentBounds(actor[component],origin,extent,radius)
+        local dz=floor-(origin.Z-extent.Z)
+        if math.abs(dz)>1 and math.abs(dz)<3000 then
+            local l=actor:K2_GetActorLocation()
+            actor:K2_SetActorLocation({X=l.X,Y=l.Y,Z=l.Z+dz},false,{},true)
+        end
+    end
+
+    -- The map picture renders only the level: no players, their attachments, the stage dummies, hidden
+    -- markers, or blocks whose bottom is above the map camera marker's height (roofs, ceilings; a wall
+    -- that starts below it stays whole).
+    local function showOnly(capture,hideAbove)
+        local skip={}
+        for _,p in ipairs(R.find_all('/Script/Engine.Pawn')) do
+            skip[p:GetAddress()]=true
+            local attached={};p:GetAttachedActors(attached,true,true)
+            for _,a in ipairs(attached) do a=a.get and a:get() or a;skip[a:GetAddress()]=true end
+        end
+        for _,c in ipairs({'/Game/Blueprints/Player/Pawns/B_HunterSkinedMeshColorize.B_HunterSkinedMeshColorize_C',
+            '/Script/Engine.TextRenderActor'}) do
+            for _,a in ipairs(R.find_all(c)) do skip[a:GetAddress()]=true end
+        end
+        local function bottom(a)
+            local origin,extent={},{}
+            a:GetActorBounds(false,origin,extent,false)
+            return origin.Z-extent.Z
+        end
+        local list={}
+        for _,a in ipairs(R.find_all('/Script/Engine.Actor')) do
+            if not skip[a:GetAddress()] and not a.bHidden and not (hideAbove and a:IsA(BLOCKS) and bottom(a)>hideAbove) then
+                list[#list+1]=a
+            end
+        end
+        capture.ShowOnlyActors=list
+        capture.PrimitiveRenderMode=2
+    end
+    local function picture(camera)
+        local capture=camera.actor.SceneCaptureComponent2D
+        showOnly(capture,camera.entry.map.hideAbove)
+        capture:CaptureScene()
+    end
+
+    -- One entry's actor: its properties set before it starts, resting on its point, a sign's picture.
+    -- init(actor) runs before it starts too (the editor's look: not replicated); class: the loaded
+    -- class (the path is loaded now otherwise). The match's replicated actors are the host's; every
+    -- other is this machine's own (a guest's too, which cannot spawn the match's).
+    function M.object(e,world,init,class)
+        local placement={X=e.x,Y=e.y,Z=e.z,Yaw=e.yaw or 0,Pitch=e.pitch or 0,Roll=e.roll or 0,
+            ScaleX=e.scale or 1,ScaleY=e.scale or 1,ScaleZ=e.scale or 1}
+        local spawn=e.host and not init and R.native.spawn or R.native.spawn_local
+        local actor,why=spawn(class or D.class(e.class),world,placement,function(actor)
+            for k,v in pairs(e.props or {}) do actor[k]=v end
+            if init then init(actor) end
+        end)
+        if not actor then return nil,why end
+        if e.lift then lift(actor,e.lift,e.z) end
+        -- The sign's picture: the game loads it when asked; the sign gets it when it has come.
+        if e.sign then
+            R.native.on_asset(D.SIGN_MATERIALS[e.sign],function(picture) if R.valid(actor) then actor.Sphere:SetMaterial(0,picture) end end)
+        end
+        return actor
+    end
+    -- Build this machine's part of the map: host entries on the host only. The game loads the
+    -- classes only when asked, and not while its level is still loading: the map is built at once
+    -- with the classes it has, else when the others have come (loading: their waits, nil once
+    -- built or the world ended).
+    local loading
+    local function spawn(markers,host,entries,info,classes)
+        local world=C.session().gs:GetWorld()   -- (the match's: a joining guest's session may still name the menu's)
+        local b={world=world,markers=markers,info=info,by={},cameras={},runes={},countdown={}}
+        local missing={}
+        for _,e in ipairs(entries) do
+            if host or not e.host then
+                if e.monitor then e.props=e.props or {};e.props.MyCamera=b.cameras[e.monitor] end
+                local actor,why=M.object(e,world,nil,classes[D.class(e.class)])
+                -- (one object the game cannot make is left out; the rest of the map is built)
+                e.actor=actor
+                if not actor then
+                    log('could not spawn %s: %s',e.class,tostring(why))
+                    missing[#missing+1]=e.class:match('([^/.]+)$') or e.class
+                else
+                    b.by[e.class]=b.by[e.class] or {};table.insert(b.by[e.class],actor)
+                    if e.rune then b.runes[#b.runes+1]=actor end
+                    if e.camera then b.cameras[e.camera]=actor end
+                    if e.countdown then b.countdown[e.class..'_C']=e.countdown end
+                    if e.map then
+                        actor.Camera:SetProjectionMode(0);actor.Camera:SetFieldOfView(D.MAP_FOV)
+                        actor.SceneCaptureComponent2D.ProjectionType=0;actor.SceneCaptureComponent2D.FOVAngle=D.MAP_FOV
+                        b.map={actor=actor,entry=e}
+                    end
+                    if e.yeet then b.yeet=e.yeet end
+                end
+            end
+        end
+        loading,built=nil,b
+        M.link()
+        -- (the player sees what is missing, not only the log)
+        if #missing>0 then
+            R.packages.UIKit.message('Imposturous','Some objects of this map could not be created and are left out: '..table.concat(missing,', ')..'.')
+        end
+        log('Built %d markers as %s',#markers,host and 'host' or 'guest')
+    end
+    local function build(markers,host)
+        local entries,warnings,info=B.build(markers,starts())
+        for _,w in ipairs(warnings) do log('Map warning: %s',w) end
+        local classes,left={},0
+        for _,e in ipairs(entries) do
+            local path=D.class(e.class)
+            if (host or not e.host) and classes[path]==nil then
+                classes[path]=R.valid(StaticFindObject(path)) or false
+                if not classes[path] then left=left+1 end
+            end
+        end
+        if left==0 then spawn(markers,host,entries,info,classes);return end
+        loading={}
+        for path,class in pairs(classes) do
+            if not class then
+                loading[#loading+1]=R.native.on_asset(path,function(loaded)
+                    classes[path]=loaded;left=left-1
+                    if left==0 then spawn(markers,host,entries,info,classes) end
+                end)
+            end
+        end
+    end
+
+    -- Links the game makes in BeginPlay, before our actors existed. Each is set once, to the actors built here.
+    function M.link()
+        local b=built;if not b then return end
+        local gs=C.session().gs
+        local function one(class) return (b.by[class] or {})[1] or R.find(D.class(class)) end
+        local storm,bomb,portal=one('B_SabotageStorm'),one('B_SabotageBomb'),one('B_SabotagePortal')
+        if gs:HasAuthority() then
+            M.sabotages()
+            if storm then
+                storm.StormCrystals=b.by.B_SabotageStormCrystal or {}
+                for _,c in ipairs(b.by.B_SabotageStormCrystal or {}) do c.SabotageStorm=storm end
+            end
+            if bomb then bomb.Cauldrons=b.by.B_SabotageBombCauldron or {} end
+            local vote=(b.by.B_VoteStarterSpawnPoint or {})[1]
+            if vote then gs.VoteStarterSpawnPoint=vote end
+            -- The game makes a 5-rune code; the portal marker may ask for another length.
+            if b.info.runes~=5 then
+                local code={};for i=1,b.info.runes do code[i]=math.random(0,8) end
+                C.replicate(gs,'SabotageCode',code,49)
+            end
+            -- Player names show up to 20 m, as unmodded players see them.
+            gs.PlayerNameVisibleDistance=2000.0
+        end
+        if storm then
+            local pp=R.find('/Script/Engine.PostProcessVolume')
+            if not pp then pp=R.native.spawn_local('/Script/Engine.PostProcessVolume',b.world,{X=0,Y=0,Z=0},function(a) a.bUnbound=true end) end
+            storm.PostProcessVolume=pp
+        end
+        if portal then for _,rune in ipairs(b.runes) do rune.SabotagePortal=portal end end
+        for _,widget in ipairs(R.find_all('/Game/UserInterface/ImpostorMode/WB_ImpostorHUD.WB_ImpostorHUD_C')) do M.hud(widget) end
+    end
+    -- The game's sabotage manager lists this map's sabotages. It exists once the match starts.
+    function M.sabotages()
+        local manager=C.session().gs.SabotageManager
+        if not built or not R.valid(manager) then return end
+        local list={}
+        for _,c in ipairs({'B_SabotageDoor','B_SabotageStorm','B_SabotagePortal','B_SabotageBomb'}) do
+            for _,a in ipairs(built.by[c] or {}) do list[#list+1]=a end
+        end
+        manager.Sabotages=list
+    end
+    hooks.post(IMP..'B_ImpostorGameMode.B_ImpostorGameMode_C:HandleStartMatch',function() M.sabotages() end)
+    -- HUD widgets keep the bomb and the portal they found when they were made.
+    function M.hud(widget)
+        local bomb,portal=R.find(D.class('B_SabotageBomb')),R.find(D.class('B_SabotagePortal'))
+        if bomb then widget.SabotageBomb=bomb end
+        if portal then widget.SabotagePortal=portal end
+    end
+
+    -- The host: start the layout (Imposturous levels have no layout picker), then build on its load.
+    hooks.post(IMP..'B_ImpostorGameMode.B_ImpostorGameMode_C:ReceiveBeginPlay',function(gm)
+        local options=C.session().gi.UsedMatchOptions
+        if options.CustomMapSelected and not R.find(PICKER) then R.native.spawn(PICKER,gm:GetWorld(),{X=0,Y=0,Z=0}) end
+    end)
+    hooks.on('layout_loaded',function(info)
+        if not info.host then return end
+        local markers=M.markers()
+        if #markers==0 then return end
+        hide(markers,true)
+        build(markers,true)
+        local wire={}
+        for i,m in ipairs(markers) do wire[i]={rec=m.rec,x=m.x,y=m.y,z=m.z,yaw=m.yaw,pitch=m.pitch,roll=m.roll} end
+        C.net.publish('imp.markers',wire)
+    end)
+    -- A guest: the host's markers arrive once, maybe before the guest knows the match is
+    -- Imposturous: it builds when it has both (its own marker blocks lose collision here too).
+    local wire
+    local function guest()
+        if C.session().role~='client' or not wire or built or loading or not imposturous() then return end
+        local blocks={}
+        for _,m in ipairs(M.markers()) do blocks[#blocks+1]=m end
+        hide(blocks,false)
+        build(wire,false)
+    end
+    C.net.watch('imp.markers',function(value) wire=value;guest() end)
+    C.on_session(guest)
+    -- A guest's monitors and cameras replicate without their pairing: pair them by the markers' numbers.
+    local function near(actor,m) local l=actor:K2_GetActorLocation();return math.abs(l.X-m.x)<1 and math.abs(l.Y-m.y)<1 end
+    local function pair()
+        local cameras={}
+        for _,m in ipairs(built.markers) do
+            if m.rec.cat==D.MISC and m.rec.type==D.M.SECURITY_CAMERA then
+                for _,cam in ipairs(R.find_all(D.class('B_SpyCamera'))) do if near(cam,m) then cameras[m.rec.p[1]]=cam end end
+            end
+        end
+        for _,m in ipairs(built.markers) do
+            if m.rec.cat==D.MISC and m.rec.type==D.M.MONITOR and cameras[m.rec.p[1]] then
+                for _,monitor in ipairs(R.find_all(D.class('B_SpyMonitor'))) do
+                    if near(monitor,{x=m.x,y=m.y}) then monitor.MyCamera=cameras[m.rec.p[1]] end
+                end
+            end
+        end
+    end
+    -- Replicated actors reach a guest after its build: link each as it begins play.
+    for _,c in ipairs({'B_SabotagePortal','B_SabotageStorm','B_SabotageBomb','B_SpyMonitor','B_SpyCamera'}) do
+        hooks.post(D.class(c)..':ReceiveBeginPlay',function(actor)
+            if not built or actor:HasAuthority() then return end
+            if c=='B_SpyMonitor' or c=='B_SpyCamera' then pair() else M.link() end
+        end)
+    end
+    hooks.post('/Game/UserInterface/ImpostorMode/WB_ImpostorHUD.WB_ImpostorHUD_C:Construct',function(w) if built then M.hud(w) end end)
+    -- Bomb and portal countdowns: the game sets ExplodeTime inside Sabotage().
+    for _,c in ipairs({'B_SabotageBomb','B_SabotagePortal'}) do
+        hooks.post(D.class(c)..':Sabotage',function(a)
+            local t=built and built.countdown[c..'_C']
+            if t and a:HasAuthority() then a.ExplodeTime=t end
+        end)
+    end
+    -- The map picture: the camera takes it itself a moment after it begins play (CaptureScene after a
+    -- delay); just before, it is told to see the level only. Again at the team reveal, when every task
+    -- object exists.
+    local retaking=false
+    hooks.pre('/Script/Engine.SceneCaptureComponent2D:CaptureScene',function(capture)
+        if retaking or not built or not built.map or not R.valid(built.map.actor) then return end
+        if capture:GetOwner():GetAddress()==built.map.actor:GetAddress() then showOnly(capture,built.map.entry.map.hideAbove) end
+    end)
+    hooks.post(STATE..':ShowTeamCamera',function()
+        if not (built and built.map and R.valid(built.map.actor)) then return end
+        retaking=true;R.finally(picture,function() retaking=false end,built.map)
+    end)
+    -- Names through walls: creative blocks are WorldDynamic, which the name check traces through; on a
+    -- custom Imposturous map they block it like the walls of the original map (local, nothing replicates).
+    hooks.post(BLOCKS..':ReceiveBeginPlay',function(block)
+        local mesh=block.StaticMesh
+        if R.valid(mesh) and mesh:GetCollisionObjectType()==1 then mesh:SetCollisionObjectType(0) end
+    end)
+    -- A monitor lights up only when someone steps into its zone while the round runs; a player already
+    -- standing there when the monitors switch on gets the light too.
+    hooks.post(D.class('B_SpyMonitor')..':Activated',function(monitor)
+        local pawn=C.session().pc and C.session().pc.Pawn
+        if not built or monitor.Highlighted or not R.valid(pawn) or not monitor.Highlight:IsOverlappingActor(pawn) then return end
+        StaticFindObject('/Game/Blueprints/Player/Libraries/B_WitchHuntFunctionLibrary.Default__B_WitchHuntFunctionLibrary_C'):SetHighlightChannel(monitor.SM_SpyGlasses,0,monitor)
+        StaticFindObject('/Game/Blueprints/Props/Libraries/B_StaticMeshPropLibrary.Default__B_StaticMeshPropLibrary_C'):SetStaticMeshHighlight(monitor.SM_SpyGlasses,true,monitor)
+        monitor.Highlighted=true
+    end)
+    -- Vote-out: B_VoteOutSequence plays the level sequence made for WinterDreamImposter, bound there to that
+    -- level's actors. Move the whole animation (transform origin) so its first frame stands on the vote-out
+    -- marker, and bind the model to this map's vote-out actor. Local animation: every machine does it.
+    local function guid(g) return {A=g.A,B=g.B,C=g.C,D=g.D} end
+    local function voteOut(lsa)
+        if not built or not built.yeet or not R.valid(lsa) then return end
+        local asset=lsa.LevelSequenceAsset
+        if not R.valid(asset) or not asset:GetFullName():find('VotedOut',1,true) then return end
+        local actor=(built.by.B_VoteOutSequence or {})[1] or R.find(D.class('B_VoteOutSequence'))
+        if not actor then return end
+        local m=built.yeet
+        actor:K2_TeleportTo({X=m.x,Y=m.y,Z=m.z},{Pitch=0,Yaw=m.yaw,Roll=0})
+        local f=D.yeet_origin(m);local d=math.rad(f.d)
+        lsa.bOverrideInstanceData=true
+        lsa.DefaultInstanceData.TransformOrigin={Rotation={X=0,Y=0,Z=math.sin(d/2),W=math.cos(d/2)},
+            Translation={X=f.tx,Y=f.ty,Z=f.tz},Scale3D={X=1,Y=1,Z=1}}
+        -- The model is the master sequence's 'B_VoteOutSequence' (the cooked game keeps no compiled
+        -- hierarchy to reach sub-sequences by: the master's own bindings are all there is).
+        local bound=0
+        asset.MovieScene.Possessables:ForEach(function(_,value)
+            local p=value:get();local name=p.Name:ToString():lower();local parent=p.ParentGuid
+            local child=parent.A~=0 or parent.B~=0 or parent.C~=0 or parent.D~=0
+            if not child and (name:find('voteout') or name:find('sequence') and not name:find('camera')) then
+                lsa:SetBinding({Guid=guid(p.Guid),SequenceID=0,ResolveParentIndex=0},{actor},false)
+                bound=bound+1
+            end
+        end)
+        -- Without a binding change the player never re-reads the new origin.
+        if bound==0 then lsa:ResetBindings() end
+    end
+    NotifyOnNewObject('/Script/LevelSequence.LevelSequenceActor',function(lsa)
+        -- The sequence asset is set right after the actor is made.
+        R.next_frame(function() if imposturous() then voteOut(lsa) end end)
+    end)
+    R.on('world_end',function()
+        for _,cancel in ipairs(loading or {}) do cancel() end
+        loading,built,wire=nil,nil,nil
+    end)
+    function M.built() return built end
+    M.starts=starts
+    -- The hunter spawns: {x,y,yaw}.
+    function M.spawns()
+        local out={}
+        for _,a in ipairs(C.starts('hunter')) do
+            local l=a:K2_GetActorLocation()
+            out[#out+1]={x=l.X,y=l.Y,yaw=a:K2_GetActorRotation().Yaw}
+        end
+        return out
+    end
+    return M
+end

@@ -1,0 +1,45 @@
+-- Switch links: as the game stores a Creative map, each switch gets the next number after every
+-- other object's and its live links to other switches; links it has keep; a vanilla session is left
+-- alone. (Live 11-17: lever 1 -> lever 2 saved as ids 1, 2 and targets {2}, back after loading.)
+local dir='candidate/runtime-source/CreativeSwitches/'
+local hooks,logs={},{}
+local function array(items)
+    local a={}
+    for i,v in ipairs(items) do a[i]=v end
+    function a:ForEach(fn) for i,v in ipairs(self) do fn(i,{get=function() return v end}) end end
+    function a:GetArrayNum() return #self end
+    return a
+end
+local function out(items) local a=array(items);return {get=function() return a end} end
+local actors={}
+local R={post=function(p,fn) hooks[p]=fn end,valid=function(v) return v end,find_all=function() return actors end,
+    values=function(a) local t={};for i,v in ipairs(a) do t[i]=v end;return t end,
+    log=function(_,fmt,...) logs[#logs+1]=string.format(fmt,...) end}
+local session={is_creative=true,mode='creative',role='host'}
+local C={session=function() return session end}
+dofile(dir..'package.lua')(R,C)
+local store=hooks['/Game/Blueprints/Match/BFL_MapLayoutLoading.BFL_MapLayoutLoading_C:StoreMapLayout']
+
+local function actor(x,targets)
+    local a={TargetList=array(targets or {})}
+    function a:K2_GetActorLocation() return {X=x,Y=0,Z=0} end
+    function a:GetAddress() return x end
+    return a
+end
+local lever2=actor(200)
+local lever1=actor(100,{lever2,{GetAddress=function() return 'door' end}})
+actors={lever1,lever2}
+-- (as the game stores them: id 0, a link to a door (id 4) kept, none to the other switch)
+local s1={Id=0,Location={X=100,Y=0,Z=0},SwitchTargets=array({4})}
+local s2={Id=0,Location={X=200,Y=0,Z=0},SwitchTargets=array({})}
+store(nil,nil,out({{Id=3}}),out({{Id=4}}),out({{Id=5}}),out({s1,s2}),out({{Id=6}}))
+assert(s1.Id==7 and s2.Id==8,'switches are numbered after every other object')
+assert(#s1.SwitchTargets==2 and s1.SwitchTargets[1]==4 and s1.SwitchTargets[2]==8 and #s2.SwitchTargets==0,'the link to the other switch is kept, the door link stays')
+assert(logs[1]=='stored 2 switches, 1 switch links','the log says it')
+-- Stored again (the game builds the records anew): with no other objects the switches start at 0.
+s1={Id=0,Location={X=100,Y=0,Z=0},SwitchTargets=array({})};s2={Id=0,Location={X=200,Y=0,Z=0},SwitchTargets=array({})}
+store(nil,nil,out({}),out({}),out({}),out({s1,s2}),out({}))
+assert(s1.Id==0 and s2.Id==1 and #s1.SwitchTargets==1 and s1.SwitchTargets[1]==1,'numbers from 0, the link once')
+session.mode='vanilla';logs={};store(nil,nil,out({}),out({}),out({}),out({s1}),out({}))
+assert(#logs==0,'nothing in a vanilla session')
+print('PASS switch links stored')
