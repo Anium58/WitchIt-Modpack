@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 local redrawn   -- (the game's colour square drawn anew after a change from the drop)
 -- The Tools window on the Witch It+ UIKit: every page builds, and every control on it can be used,
 -- without an error (an empty selection; the game answers nothing). A page pulled out into a window
@@ -12,43 +13,46 @@ FText=function(s) return s end;FName=function(s) return s end
 local empty={GetArrayNum=function() return 0 end}
 local pc={SelectedActors=empty,PlacedActors=empty,ActorsToPlace={},MaxGroupSize=25,ShiftIsDown=false}
 -- (the camera, the screen and the level answer as the game's do: a view straight ahead, nothing hit)
-pc.PlayerCameraManager={GetCameraLocation=function() return {X=0,Y=0,Z=200} end,GetCameraRotation=function() return {Pitch=0,Yaw=0,Roll=0} end}
+pc.PlayerCameraManager=game.stub('/Script/Engine.PlayerCameraManager',{GetCameraLocation=function() return {X=0,Y=0,Z=200} end,GetCameraRotation=function() return {Pitch=0,Yaw=0,Roll=0} end,GetFOVAngle=function() return 90 end})
 pc.DeprojectScreenPositionToWorld=function(_,_,_,l,d) l.X,l.Y,l.Z=0,0,200;d.X,d.Y,d.Z=1,0,0;return true end
 pc.ProjectWorldLocationToScreen=function(_,_,o) o.X,o.Y=100,100;return true end
 for _,m in ipairs({'IsValid','IsLocalController','HasAuthority'}) do pc[m]=function() return true end end
 setmetatable(pc,{__index=function() return function() end end})
 FindAllOf=function(name) if name=='B_CreativePlayerController_C' then return {pc} end return {} end
 -- Engine widgets made by hand (an object's picture): accept what they are told.
-local function made() return setmetatable({IsValid=function() return true end},{__index=function() return function() end end}) end
+-- (class: what the game has it as, if it is one of its objects; its members are checked by game.stub)
+local function made(class) local o=setmetatable({IsValid=function() return true end},{__index=function() return function() end end});if class then game.stub(class,o) end return o end
 -- The game places what Creative Tools asks for (the world settings, first world colour on a map without them).
 local worlds={}
 pc.PlacedActors={GetArrayNum=function(self) return #self end}
 pc.PlaceActorServer=function(self,cls)
     local a=made();a.GetFullName=function() return 'BP_WorldProperties_C /Game/Map.Map:PersistentLevel.W'..#worlds end
     local white={X=1,Y=1,Z=1};a.FogColor,a.FogLightColor,a.DirectionalLightColor,a.SkyLightColor=white,white,white,white
-    a.IsPreview=false;worlds[#worlds+1]=a;self.PlacedActors[#self.PlacedActors+1]=a
+    a.IsPreview=false;game.stub('/Game/Blueprints/StaticProps/Placeable/Utility/BP_WorldProperties.BP_WorldProperties_C',a);worlds[#worlds+1]=a;self.PlacedActors[#self.PlacedActors+1]=a
 end
+game.stub('/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C',pc)
 FindFirstOf=function(name) if name=='BP_WorldProperties_C' then return worlds[1] end return nil end
 local findAll=FindAllOf
 FindAllOf=function(name) if name=='BP_WorldProperties_C' then return worlds end return findAll(name) end
 -- (the widget library makes a widget with a tree, as the game's does)
-local library=made();library.Create=function() local w,root=made(),made();root.AddChildToCanvas=function() return made() end;w.WidgetTree={RootWidget=root};return w end
+local library=made();library.Create=function() local w,root=made(),made();root.AddChildToCanvas=function() return made() end;w.WidgetTree={RootWidget=root};game.stub('/Script/UMG.UserWidget',w);game.stub('/Script/UMG.CanvasPanel',root);return w end
+game.stub('/Script/UMG.WidgetBlueprintLibrary',library)
 umg={}
 StaticFindObject=function(path)
     if tostring(path)=='/Script/UMG.Default__WidgetBlueprintLibrary' then return library end
     if tostring(path)=='/Script/Engine.Default__InputSettings' then return {ActionMappings={}} end   -- (no action keys: the defaults)
     if tostring(path)=='/Script/Engine.Default__KismetSystemLibrary' then
         local k=made();k.GetPrimaryAssetIdFromClass=function() return {PrimaryAssetName={ToString=function() return 'BP_WorldProperties' end}} end
-        return k
+        return game.stub('/Script/Engine.KismetSystemLibrary',k)
     end
     if tostring(path)=='/Script/UMG.Default__WidgetLayoutLibrary' then
         local l=made();l.GetViewportSize=function() return {X=1920,Y=1080} end;l.GetViewportScale=function() return 1 end
         l.GetMousePositionOnViewport=function() return {X=0,Y=0} end
-        return l
+        return game.stub('/Script/UMG.WidgetLayoutLibrary',l)
     end
     -- (a widget class: the same object each time, so a fake widget can say what it is)
     if tostring(path):find('^/Script/UMG%.[A-Z]') and not tostring(path):find('Default__') then
-        umg[path]=umg[path] or made();return umg[path]
+        umg[path]=umg[path] or made('/Script/CoreUObject.Class');return umg[path]
     end
     if tostring(path):find('^/Script/UMG%.') or tostring(path):find('^/Script/Engine%.Default__') then return made() end
     -- (a map without world settings yet: the class, no default values read from it)
@@ -70,15 +74,17 @@ local R={saved_root="saved/",prepare_directory=function() end,codes={LEFT_MOUSE=
     next_frame=function(fn) frames[#frames+1]=fn end,after=function(_,fn) frames[#frames+1]=fn end,
     key=function(id,chord,fn,about) shortcuts[id]={current=chord,fn=fn} end,
     hotkeys=function() local rows={};for id,k in pairs(shortcuts) do rows[#rows+1]={id=id,current=k.current} end;return rows end,
-    key_held=function() return false end,native={widget_rect=function() return {left=0,top=0,right=400,bottom=600} end,load_asset=function() return nil end,on_input=function() end,key_down=function() return false end}}
+    key_held=function() return false end,assets=function() end,asset=function(path) return StaticFindObject(path) end,on_asset=function() return function() end end,native={widget_rect=function() return {left=0,top=0,right=400,bottom=600} end,load_asset=function() return nil end,on_input=function() end,on_key=function() end,key_down=function() return false end}}
 -- (the runtime's own: a callback's failure is told, not thrown; a valid object or nil)
 R.finally=R.finally or function(fn,after,...) local r=table.pack(xpcall(fn,debug.traceback,...)) after() if not r[1] then error(r[2],0) end return table.unpack(r,2,r.n) end   -- (the runtime's)
-R.call=R.call or function(fn,...) local ok,v=pcall(fn,...) if ok then return v end;print('[Error] '..tostring(v)) end
+-- (a failure in a frame step is an error of the test too)
+R.call=R.call or function(fn,...) local ok,v=pcall(fn,...) if ok then return v end;errors[#errors+1]=tostring(v) end
 R.valid=R.valid or function(v) if v~=nil and (type(v)~='table' or v.IsValid==nil or v:IsValid()) then return v end end
-local world=made();world.GetAddress=function() return 1 end
-local Core={session=function() return {mode='creative',is_creative=true,pc=pc,world=world,is_playtest=false} end,
-    map={module=function() end,on_load=function() end}}
+local world=made('/Script/Engine.World');world.GetAddress=function() return 1 end
+local Core={session=function() return {mode='creative',is_creative=true,pc=pc,world=world,is_playtest=false} end}
 function Core.on_session(fn) fn(Core.session()) end
+-- (as Core's C.owns: this machine runs the level - Creative alone or its host)
+function Core.owns(s) return (s or Core.session()).role~='client' end
 -- UIKit: windows and controls as records; every control's action is kept to be used.
 local actions={}
 local created={}   -- (every control made, in order)
@@ -87,6 +93,7 @@ local function control(kind,o)
     w.Slot=setmetatable({},{__index=function() return function() end end})
     for _,m in ipairs({'SetText','SetColorAndOpacity','SetActiveState','SetValue','SetBackgroundColor','SetToolTipText','ForceLayoutPrepass','SetJustification','SetVisibility','SetBrushFromTexture','SetRenderTransformAngle'}) do w[m]=function() end end
     function w:GetDesiredSize() return {X=380,Y=30} end
+    function w:SetText(t) w.said=t end
     w.MyButton={SetBackgroundColor=function() end}
     function w:GetValue() return o and o.value or 1 end
     function w:GetText() return {ToString=function() return '' end} end
@@ -187,7 +194,8 @@ local optionsBuild
 R.options=function(fn) optionsBuild=fn end
 -- UIKit's failure line: an error inside the mod is caught here.
 local placeListeners={}
-local UI={safe=function(tag,_,fn,...) local ok,err=pcall(fn,...);if not ok then errors[#errors+1]=tag..': '..tostring(err) end;return ok,err end,
+local menus={}
+local UI={menu_entry=function(screen,anchor,text,click,room,when,caption) menus[text]={screen=screen,anchor=anchor,click=click,when=when,caption=caption} end,safe=function(tag,_,fn,...) local ok,err=pcall(fn,...);if not ok then errors[#errors+1]=tag..': '..tostring(err) end;return ok,err end,
     error_line=function(msg) errors[#errors+1]=msg end,rgb=function(_,s,v) return v,v*(1-s),v*(1-s) end,
     hsv=function(r,g,b) local hi,lo=math.max(r,g,b),math.min(r,g,b);return 0,hi>0 and (hi-lo)/hi or 0,hi end,
     text=function(_,o) return control('text',o) end,under=function() return false end,on_press=function() end,
@@ -195,11 +203,14 @@ local UI={safe=function(tag,_,fn,...) local ok,err=pcall(fn,...);if not ok then 
     parts={native=function() local w={Slot={}};setmetatable(w.Slot,{__index=function() return function() end end})
         return setmetatable(w,{__index=function() return function() end end}) end,object=function() return made() end},
     on_colour_change=function() end,colour_changed=function() end,
+    -- (the mods' layer, as UIKit's U.overlay: a blank host on it - widget, canvas, slot)
+    overlay=function() local w=library.Create();return w,w.WidgetTree.RootWidget,made() end,
     on_colour_place=function(fn) placeListeners[#placeListeners+1]=fn end,colour_place=function(p) for _,fn in ipairs(placeListeners) do fn(p) end end,input=function(p,o) local w=control("input",o);w.parent=p;return w,function() end end}
 R.key_label=function(id) return '['..id..']' end
 Core.HOST_WIDGET,Core.PIXEL_FONT='/Game/UserInterface/Information/WB_EarlyVersionWatermark.WB_EarlyVersionWatermark_C','/Game/UserInterface/Fonts/PixelFont.PixelFont'
 Core.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
-R.packages={UIKit=UI,WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,Core),MapMarkers={marker=function() end}}
+Core.CREATIVE_GS='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'
+R.packages={MapKit={module=function() end,on_load=function() end,LAYOUT={file='F',map='M'},MAP={events='E',list='L',file='F',name='N',builtin='B'}},UIKit=UI,WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,Core),MapMarkers={marker=function() end}}
 -- (the marks the Tools windows give WorldKit to draw in the level: what is drawn is what the focus allows)
 local marked
 local newMarks=R.packages.WorldKit.newMarks
@@ -217,7 +228,7 @@ local tools3=tools
 local rail3={Brush=true,Copies=true,Arrange=true,Measure=true}
 -- (Brush's Replace also with one object selected and one in the palette: the sample is taken and used)
 local function actor(n)
-    local cls={GetFName=function() return {ToString=function() return 'B_Test_C' end} end,GetFullName=function() return 'BlueprintGeneratedClass /Game/Test.B_Test_C' end,GetPathName=function() return '/Game/Test.B_Test_C' end}
+    local cls=game.stub('/Script/CoreUObject.Class',{GetFName=function() return {ToString=function() return 'B_Test_C' end} end,GetFullName=function() return 'BlueprintGeneratedClass /Game/Test.B_Test_C' end})
     local a=made()
     a.GetClass=function() return cls end;a.GetAddress=function() return n end
     a.GetFullName=function() return 'B_Test_C /Game/Map.Map:PersistentLevel.B_Test_'..n end
@@ -225,7 +236,7 @@ local function actor(n)
     a.GetActorScale3D=function() return {X=1,Y=1,Z=1} end
     a.K2_GetComponentsByClass=function() return {GetArrayNum=function() return 0 end} end
     a.GetActorBounds=function(_,_,o,e) o.X,o.Y,o.Z=n*100,n*30,50;e.X,e.Y,e.Z=50,50,50 end
-    return a
+    return game.stub('/Script/Engine.Actor',a)
 end
 for _,name in ipairs({'Brush','Copies','Arrange','Measure'}) do
     if name=='Brush' then
@@ -399,19 +410,22 @@ end
 -- the drop again closes it.
 do
     local added
-    local canvas=made();canvas.GetOuter=function() return made() end
-    canvas.AddChildToCanvas=function(_,w) added=w;local slot=made();slot.SetPosition=function(_,p) slot.at=p end;w.slot=slot;return slot end
+    local canvas=made('/Script/UMG.CanvasPanel');canvas.GetOuter=function() return made() end
+    canvas.AddChildToCanvas=function(_,w) added=w;local slot=made('/Script/UMG.CanvasPanelSlot');slot.SetPosition=function(_,p) slot.at=p end;w.slot=slot;return slot end
     local function is(name) return function(_,c) return c==umg['/Script/UMG.'..name] end end
     canvas.IsA=is('CanvasPanel')
-    local edit=made();edit.GetParent=function() return canvas end;edit.Background={DrawAs=1,TintColor={SpecifiedColor={R=1,G=1,B=1,A=1}}};edit.BrushColor={R=1,G=1,B=1,A=1};edit.Padding={};edit.IsA=is('Border')
-    edit.Slot=made();edit.Slot.GetPosition=function() return {X=10,Y=20} end;edit.Slot.GetAutoSize=function() return true end
+    local edit=made('/Script/UMG.Border');edit.GetParent=function() return canvas end;edit.Background={DrawAs=1,TintColor={SpecifiedColor={R=1,G=1,B=1,A=1}}};edit.BrushColor={R=1,G=1,B=1,A=1};edit.Padding={};edit.IsA=is('Border')
+    edit.Slot=made('/Script/UMG.CanvasPanelSlot');edit.Slot.GetPosition=function() return {X=10,Y=20} end;edit.Slot.GetAutoSize=function() return true end
     edit.GetDesiredSize=function() return {X=600,Y=900} end
-    local row=made();row.IsA=is('HorizontalBox');row.GetParent=function() return edit end;row.GetAddress=function() return 77 end
-    local fog=made();fog.GetParent=function() return row end
+    local row=made('/Script/UMG.HorizontalBox');row.IsA=is('HorizontalBox');row.GetParent=function() return edit end;row.GetAddress=function() return 77 end
+    local fog=made('/Script/UMG.Widget');fog.GetParent=function() return row end
     for _,w in ipairs({edit,row,fog,canvas}) do w.IsVisible=function() return true end end
     for w,name in pairs({[edit]='OuterBorder',[row]='Row',[fog]='Fog',[canvas]='Canvas'}) do w.GetFName=function() return {ToString=function() return name end} end end
+    -- (their members are all set now: checked again)
+    game.stub('/Script/UMG.CanvasPanel',canvas);game.stub('/Script/UMG.Border',edit);game.stub('/Script/UMG.CanvasPanelSlot',edit.Slot)
+    game.stub('/Script/UMG.HorizontalBox',row);game.stub('/Script/UMG.Widget',fog)
     actions={}
-    posts['/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C:UpdateShowcaseColorButton']({ShowcaseFogColorButton=fog,UpdateShowcaseColorButton=function() redrawn=(redrawn or 0)+1 end})
+    posts['/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C:UpdateShowcaseColorButton'](game.stub('/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C',{ShowcaseFogColorButton=fog,UpdateShowcaseColorButton=function() redrawn=(redrawn or 0)+1 end}))
     local drop;for _,w in ipairs(actions) do if w.kind=='icon' and w.o.tooltip=='Any colour' then drop=w end end
     assert(drop,'a drop button by the colour')
     pc.SelectedActors=empty;actions={};drop.o.on_click();frame()
@@ -438,7 +452,7 @@ end
 assert(#worlds==1,'the first world colour gives the map its world settings, once')
 local rows={}
 local U={checkbox=function(_,o) rows[#rows+1]=o;return {} end,slider=function(_,o) rows[#rows+1]=o;return {} end}
-assert(#optionsBuild({},U)==13,'the options are in Settings > Mods (the colour picker\'s two with them)')
+assert(#optionsBuild({},U)==11,'the options are in Settings > Mods (the colour picker\'s two with them; no "3D markers": marks are the one dot drawing)')
 for _,o in ipairs(rows) do if o.on_change then o.on_change(true) else o.on_commit(4) end end
 assert(#errors==0,tostring(errors[1]))
 -- The Explorer: it opens and every control of it works (the library folded open too).
@@ -468,5 +482,55 @@ do
     actions={};tools.refresh()
     local icon;for _,w in ipairs(actions) do if w.kind=='icon' and tostring(w.o.tooltip):find('^Groups') then icon=w end end
     assert(icon and icon.parent==tools.foot_bar,'the Explorer icon is in the bottom bar')
+end
+-- What a plan misses is told once, by its action - not by every preview of it (TODO 313: "pick the centre
+-- point first" 6 times in 1.5 s while the Circle preview was computed again and again).
+do
+    local function find(test) local r;for _,w in ipairs(actions) do if test(w) then r=w end end;return r end
+    local said,log=0,R.log
+    R.log=function(_,_,msg) if tostring(msg)=='pick the centre point first' then said=said+1 end end
+    pc.SelectedActors={GetArrayNum=function() return 2 end,[1]=actor(1),[2]=actor(3)};pc.ActorsToPlace={}
+    tools.open();actions={};tools.refresh();frame()
+    find(function(w) return w.kind=='tile' and w.o.label=='Circle' end).o.on_click();frame()
+    actions={};tools.refresh()
+    find(function(w) return w.kind=='choice' and w.o.options and w.o.options[2].value=='point' end).o.on_change('point');frame()
+    tools.focus(true)
+    for _=1,6 do actions={};tools.refresh();frame() end
+    assert(said==0,'previews of the Circle with no centre point tell nothing ('..said..')')
+    actions={};tools.refresh()
+    local make=find(function(w) return w.kind=='main' end)
+    assert(make,'the Circle page has its make button')
+    make.o.on_click();frame()
+    assert(said==1,'the make button tells what is missing, once ('..said..')')
+    -- (TODO 319: the status line wraps at the window's edge - 'Copies: 7 made and grouped - one click selects them
+    -- all' was cut off there)
+    local line
+    for _,w in ipairs(created) do if w.kind=='text' and w.said=='pick the centre point first' then line=w end end
+    assert(line and line.o.wrap~=false,'the status line wraps')
+    R.log=log
+    tools.focus(false);pc.SelectedActors=empty
+end
+-- TODO 323: the selection deleted with the game's Delete (its HandleDelete empties SelectedActors itself): the Tools
+-- window follows - Replace's button counts what is selected now, not the 5 deleted.
+do
+    local function find(test) local r;for _,w in ipairs(actions) do if test(w) then r=w end end;return r end
+    local main=Kit.main
+    Kit.main=function(parent,o) local w=control('main',o);w.parent=parent;return w,function(_,label) w.label=label end end
+    local five={GetArrayNum=function() return 5 end}
+    for i=1,5 do five[i]=actor(10+i) end
+    pc.SelectedActors=five;pc.ActorsToPlace={}
+    tools.open();actions={};tools.refresh();frame()
+    find(function(w) return w.kind=='tile' and w.o.label=='Brush' end).o.on_click();frame()
+    actions={};tools.refresh()
+    find(function(w) return w.kind=='tab' and w.o.label=='Replace' end).o.on_click();frame()
+    actions={};tools.refresh();frame()
+    local function replace() local r;for _,w in ipairs(created) do if w.kind=='main' and tostring(w.label):find('^Replace') then r=w end end;return r end
+    assert(replace() and replace().label=='Replace 5','Replace counts the 5 selected: '..tostring(replace() and replace().label))
+    local delete=posts[Core.CREATIVE_PC..':HandleDelete']
+    assert(delete,'WorldKit hears the game\'s Delete')
+    pc.SelectedActors=empty;delete(pc);frame();frame()
+    assert(replace().label=='Replace 0','the selection deleted: Replace counts none ('..tostring(replace().label)..')')
+    Kit.main=main
+    assert(#errors==0,tostring(errors[1]))
 end
 print('CreativeTools pages passed')

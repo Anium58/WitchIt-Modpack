@@ -32,13 +32,11 @@ return function(R,C,D,B)
         end
         return out
     end
-    -- Marker blocks are placeholders: hidden for everyone (the host's flag replicates, and the host keeps
-    -- them relevant so late joiners still get them), without collision on every machine.
-    local function hide(markers,host)
-        for _,m in ipairs(markers) do
-            if host then m.actor.bAlwaysRelevant=true;m.actor:SetActorHiddenInGame(true) end
-            m.actor:SetActorEnableCollision(false)
-        end
+    -- Marker blocks are placeholders: Map Markers hides them and lets nothing meet them, on every machine (its
+    -- kinds here are never shown in a match - review 11-22: this mod hid them too). The host only keeps them
+    -- relevant, so late joiners still get them.
+    local function relevant(markers)
+        for _,m in ipairs(markers) do m.actor.bAlwaysRelevant=true end
     end
     -- Lift a spawned actor so the bottom of its mesh rests on the marker point.
     local function lift(actor,component,floor)
@@ -52,9 +50,9 @@ return function(R,C,D,B)
     end
 
     -- The map picture renders only the level: no players, their attachments, the stage dummies, hidden
-    -- markers, or blocks whose bottom is above the map camera marker's height (roofs, ceilings; a wall
-    -- that starts below it stays whole).
-    local function showOnly(capture,hideAbove)
+    -- markers, or the blocks the map leaves out (map.lua: whose bottom is above the map camera's or a map
+    -- cutout's height - roofs, ceilings; a wall that starts below it stays whole).
+    local function showOnly(capture,rules)
         local skip={}
         for _,p in ipairs(R.find_all('/Script/Engine.Pawn')) do
             skip[p:GetAddress()]=true
@@ -65,14 +63,15 @@ return function(R,C,D,B)
             '/Script/Engine.TextRenderActor'}) do
             for _,a in ipairs(R.find_all(c)) do skip[a:GetAddress()]=true end
         end
-        local function bottom(a)
+        local cut=B.map.any(rules)
+        local function out(a)
             local origin,extent={},{}
             a:GetActorBounds(false,origin,extent,false)
-            return origin.Z-extent.Z
+            return B.map.hidden(rules,origin,extent)
         end
         local list={}
         for _,a in ipairs(R.find_all('/Script/Engine.Actor')) do
-            if not skip[a:GetAddress()] and not a.bHidden and not (hideAbove and a:IsA(BLOCKS) and bottom(a)>hideAbove) then
+            if not skip[a:GetAddress()] and not a.bHidden and not (cut and a:IsA(BLOCKS) and out(a)) then
                 list[#list+1]=a
             end
         end
@@ -81,7 +80,7 @@ return function(R,C,D,B)
     end
     local function picture(camera)
         local capture=camera.actor.SceneCaptureComponent2D
-        showOnly(capture,camera.entry.map.hideAbove)
+        showOnly(capture,camera.entry.map)
         capture:CaptureScene()
     end
 
@@ -101,7 +100,7 @@ return function(R,C,D,B)
         if e.lift then lift(actor,e.lift,e.z) end
         -- The sign's picture: the game loads it when asked; the sign gets it when it has come.
         if e.sign then
-            R.native.on_asset(D.SIGN_MATERIALS[e.sign],function(picture) if R.valid(actor) then actor.Sphere:SetMaterial(0,picture) end end)
+            R.on_asset(D.SIGN_MATERIALS[e.sign],function(picture) if R.valid(actor) then actor.Sphere:SetMaterial(0,picture) end end)
         end
         return actor
     end
@@ -160,7 +159,7 @@ return function(R,C,D,B)
         loading={}
         for path,class in pairs(classes) do
             if not class then
-                loading[#loading+1]=R.native.on_asset(path,function(loaded)
+                loading[#loading+1]=R.on_asset(path,function(loaded)
                     classes[path]=loaded;left=left-1
                     if left==0 then spawn(markers,host,entries,info,classes) end
                 end)
@@ -226,20 +225,17 @@ return function(R,C,D,B)
         if not info.host then return end
         local markers=M.markers()
         if #markers==0 then return end
-        hide(markers,true)
+        relevant(markers)
         build(markers,true)
         local wire={}
         for i,m in ipairs(markers) do wire[i]={rec=m.rec,x=m.x,y=m.y,z=m.z,yaw=m.yaw,pitch=m.pitch,roll=m.roll} end
         C.net.publish('imp.markers',wire)
     end)
     -- A guest: the host's markers arrive once, maybe before the guest knows the match is
-    -- Imposturous: it builds when it has both (its own marker blocks lose collision here too).
+    -- Imposturous: it builds when it has both.
     local wire
     local function guest()
         if C.session().role~='client' or not wire or built or loading or not imposturous() then return end
-        local blocks={}
-        for _,m in ipairs(M.markers()) do blocks[#blocks+1]=m end
-        hide(blocks,false)
         build(wire,false)
     end
     C.net.watch('imp.markers',function(value) wire=value;guest() end)
@@ -282,7 +278,7 @@ return function(R,C,D,B)
     local retaking=false
     hooks.pre('/Script/Engine.SceneCaptureComponent2D:CaptureScene',function(capture)
         if retaking or not built or not built.map or not R.valid(built.map.actor) then return end
-        if capture:GetOwner():GetAddress()==built.map.actor:GetAddress() then showOnly(capture,built.map.entry.map.hideAbove) end
+        if capture:GetOwner():GetAddress()==built.map.actor:GetAddress() then showOnly(capture,built.map.entry.map) end
     end)
     hooks.post(STATE..':ShowTeamCamera',function()
         if not (built and built.map and R.valid(built.map.actor)) then return end

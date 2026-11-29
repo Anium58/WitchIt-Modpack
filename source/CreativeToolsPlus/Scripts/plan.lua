@@ -6,15 +6,17 @@ return function(X)
 local PG, GZ, ALIGN   -- (made below; main.lua takes them back)
 local R, Kit, scripts, W, WK, log, valid, addrOf, rnd, nameOf, num, get = X.R, X.Kit, X.scripts, X.W, X.WK, X.log, X.valid, X.addrOf, X.rnd, X.nameOf, X.num, X.get
 local set, v3, vcopy, vadd, vsub, vmul, vmul3, vcross, vlen, vnorm, mFromRot, mToRot = X.set, X.v3, X.vcopy, X.vadd, X.vsub, X.vmul, X.vmul3, X.vcross, X.vlen, X.vnorm, X.mFromRot, X.mToRot
-local mApply, mMul, mT, mBetween, mirrorRot, creativePC, isHost, cls, selection, getLoc, getRot, getScale = X.mApply, X.mMul, X.mT, X.mBetween, X.mirrorRot, X.creativePC, X.isHost, X.cls, X.selection, X.getLoc, X.getRot, X.getScale
-local bounds, groupBox, limitScale, anchorFrac, anchorLocal, toWorld, moveMany, moveActor, fullName, resolve, placeCopy, deleteActors = X.bounds, X.groupBox, X.limitScale, X.anchorFrac, X.anchorLocal, X.toWorld, X.moveMany, X.moveActor, X.fullName, X.resolve, X.placeCopy, X.deleteActors
+local mApply, mMul, mT, mBetween, mirrorRot, creativePC, owns, cls, selection, getLoc, getRot, getScale = X.mApply, X.mMul, X.mT, X.mBetween, X.mirrorRot, X.creativePC, X.owns, X.cls, X.selection, X.getLoc, X.getRot, X.getScale
+local bounds, groupBox, limitScale, anchorFrac, anchorLocal, toWorld, moveMany, moveActor, fullName, resolve, placeCopy = X.bounds, X.groupBox, X.limitScale, X.anchorFrac, X.anchorLocal, X.toWorld, X.moveMany, X.moveActor, X.fullName, X.resolve, X.placeCopy
 local undoBegin, undoEnd, GR, S, status, warn, K, act, rebuild = X.undoBegin, X.undoEnd, X.GR, X.S, X.status, X.warn, X.K, X.act, X.rebuild
 local function copyCount(maxEntries)
     return math.min(math.max(0, math.floor(num(get("copies")))), 2000, maxEntries or 2000)
 end
 -- Repeat: the first selected is the original, the second its copy as the player placed it; the step
 -- between them (move, turn and size, in the original's own axes) is made again from the copy.
--- copies: list of { model, loc, rot, scale }
+-- copies: list of { model, loc, rot, scale }. A plan never tells anything itself: the previews compute it
+-- again and again (TODO 313: "pick the centre point first" 6 times in 1.5 s); an empty plan keeps what is
+-- missing (why), and the action that runs it (runPlan) tells it once.
 local arrayPlan1, copiesPivot
 local function arrayPlan(sel, maxEntries)
     if #sel > 1 and not get("whole") then   -- each object on its own: its own row / circle around its own middle
@@ -74,7 +76,7 @@ end
 local function repeatPlan(sel, maxEntries)
     local out = {}
     -- (one selected: what is missing is the copy, not a selection - user 11-20, "select something first" with a banana selected)
-    if #sel == 1 then warn("select your copy too: the original, then a copy you moved or turned"); out.told = true end
+    if #sel == 1 then out.why = "select your copy too: the original, then a copy you moved or turned" end
     if #sel < 2 then return out end
     local a, b = sel[1], sel[2]
     local Ra, Rb = mFromRot(getRot(a)), mFromRot(getRot(b))
@@ -100,11 +102,11 @@ local function ringPlan(sel, maxEntries)
     local c, b
     -- (what is missing, told - user 11-20)
     if get("ringAt") == "point" then
-        if #sel > 0 and not S.point.at then warn("pick the centre point first"); out.told = true end
+        if #sel > 0 and not S.point.at then out.why = "pick the centre point first" end
         if #sel < 1 or not S.point.at then return out end
         c, b = S.point.at, sel[1]
     else
-        if #sel == 1 then warn("select the centre object first, then the object to copy round it"); out.told = true end
+        if #sel == 1 then out.why = "select the centre object first, then the object to copy round it" end
         if #sel < 2 then return out end
         c, b = getLoc(sel[1]), sel[2]
     end
@@ -139,7 +141,7 @@ local function mirrorPlan(sel, axis)
     local at = get("mirrorAt")
     if at == "point" then   -- the plane through a point clicked in the level
         -- (the reason told: live VM2 11-20 "select something first" with three selected and no point picked)
-        if #sel > 0 and not S.point.at then warn("pick the point first"); out.told = true end
+        if #sel > 0 and not S.point.at then out.why = "pick the point first" end
         if #sel == 0 or not S.point.at then return out end
         local plane = S.point.at[axis]
         for _, a in ipairs(sel) do
@@ -150,7 +152,7 @@ local function mirrorPlan(sel, axis)
         return out
     end
     if at == "object" then
-        if #sel == 1 then warn("select the object to mirror at last"); out.told = true end
+        if #sel == 1 then out.why = "select the object to mirror at last" end
         if #sel < 2 then return out end
         local plane = getLoc(sel[#sel])[axis]
         for i = 1, #sel - 1 do
@@ -177,8 +179,8 @@ local function mirrorPlan(sel, axis)
 end
 local function runPlan(pc, plan, what)
     local list = {}
-    if #plan == 0 then if not plan.told then warn("select something first") end; return list end
-    if not isHost(pc) then warn("only the host can make copies"); return list end
+    if #plan == 0 then warn(plan.why or "select something first"); return list end
+    if not owns() then warn("only the host can make copies"); return list end
     local made, why = 0, nil
     for _, p in ipairs(plan) do
         local new, err = placeCopy(pc, p[1], p[2], p[3], p[4])
@@ -212,8 +214,7 @@ PG = dofile(scripts .. "pages.lua")({ Kit = Kit, W = W, WK = WK, log = log,
     select = function(pc, list) GR.select(pc, list) end, sel = function() return creativePC() and selection(creativePC()) or {} end,
     sample = function() local m = S.brush.models[1]; return m and m.actor and resolve(m.actor) or nil end,
     keyFor = function(a) return GR.keyFor(a) end, actorFor = function(k) return GR.actorFor(k) end,
-    saveCurves = function(d) GR.saveCurves(d) end, loadCurves = function() return GR.loadCurves() end,
-    mapId = function() return GR.mapId() end })
+    saveCurves = function(d) GR.saveCurves(d) end, loadCurves = function() return GR.loadCurves() end })
 GZ = WK.newGizmo({
     snap = function() if get("gizmoSnap") then return num(get("step"), 0), num(get("angle"), 0) end return 0, 0 end,
     click = function() return get("gizmoClick") == true end })
@@ -243,19 +244,25 @@ function DROP.way(a)
     if not a then return vnorm(loc) end
     return vnorm(mApply(mFromRot(getRot(a)), loc))
 end
--- first surface from `from` along dir that is not one of `own`: the trace itself ignores our own objects
--- (preview and the real snap use exactly the same trace - before, the preview stepped over hits inside the
--- objects' boxes, and props with big boxes made it miss the surface)
-local function castFrom(pc, from, dir, own)
+-- first surface along dir that is not one of `own`: the trace itself ignores our own objects (preview and the
+-- real snap use exactly the same trace - before, the preview stepped over hits inside the objects' boxes, and
+-- props with big boxes made it miss the surface). It starts at the middle of the objects (mid), level with it
+-- along dir, not at the contact point: an object standing on the floor has its contact point on or just under
+-- the floor's surface, and a trace from there passed through the floor and found nothing (TODO 292(3), Anium
+-- 22.11: Drop on objects on the floor said "no surface found"). A surface between the middle and the contact
+-- point is found too: the object comes up onto it.
+local function castFrom(pc, from, mid, dir, own)
     local dist = math.max(0, num(get("snapDist"))) * 100
     if dist <= 0 then return nil end
     local ignore = {}
     for _, a in ipairs(own) do if valid(a) then ignore[#ignore + 1] = a end end
-    return WK.trace(pc, vadd(from, vmul(dir, 0.5)), vadd(from, vmul(dir, dist)), ignore)
+    local back = math.max(0, WK.M.vdot(vsub(from, mid), dir))
+    return WK.trace(pc, vsub(from, vmul(dir, back)), vadd(from, vmul(dir, dist)), ignore)
 end
 local function snapTarget(pc, a)
-    local cw = toWorld(a, (anchorLocal(a)))
-    return cw, castFrom(pc, cw, DROP.way(a), { a })
+    local p, c = anchorLocal(a)
+    local cw = toWorld(a, p)
+    return cw, castFrom(pc, cw, toWorld(a, c), DROP.way(a), { a })
 end
 -- whole selection as one piece: contact point on the box around everything
 local function snapTargetGroup(pc, sel)
@@ -265,7 +272,7 @@ local function snapTargetGroup(pc, sel)
     local cw = vadd(c, vmul3(h, f))
     local d = get("snapDir")
     local dir = DROP.way((d:find("^Object") and sel[1]) or nil)
-    return cw, castFrom(pc, cw, dir, sel)
+    return cw, castFrom(pc, cw, c, dir, sel)
 end
 local function alignTargets(sel, how)
     local out = {}
@@ -382,20 +389,14 @@ end
 local function replaceSel(pc, sel)
     local model = S.brush.models[1]   -- (the sample: Replace's model is the brush's first)
     if not model then return warn("pick a model first") end
-    if not isHost(pc) then return warn("only the host can replace objects") end
+    if not owns() then return warn("only the host can replace objects") end
     local m = model.actor and resolve(model.actor)
-    -- The old ones go first, then the new ones take their places: at the game's object limit there is
-    -- room for them (user 11-20: 1334 selected, "Too many items", 0 replaced). One step of undo.
-    local old, poses, made = {}, {}, 0
-    for _, a in ipairs(sel) do
-        if not m or addrOf(a) ~= addrOf(m) then
-            old[#old + 1] = a
-            poses[#poses + 1] = { getLoc(a), getRot(a), (get("keepScale") or not m) and getScale(a) or getScale(m) }
-        end
-    end
-    deleteActors(pc, old)
-    for _, p in ipairs(poses) do if makeLike(pc, model, p[1], p[2], p[3]) then made = made + 1 end end
-    if made < #poses then return warn("replaced " .. made .. " of " .. #poses .. " (the game's object limit); undo puts the old ones back") end
+    -- (WorldKit's Replace: each new one is its old one for every editor - in its group too, TODO 321)
+    local old = {}
+    for _, a in ipairs(sel) do if not m or addrOf(a) ~= addrOf(m) then old[#old + 1] = a end end
+    local size = not (get("keepScale") or not m) and getScale(m)
+    local made = WK.replace(pc, old, function(pose) return makeLike(pc, model, pose.loc, pose.rot, size or pose.scale) end)
+    if made < #old then return warn("replaced " .. made .. " of " .. #old .. " (the game's object limit); undo puts the old ones back") end
     status("replaced " .. made .. " object(s) with " .. model.name)
 end
 
@@ -493,7 +494,7 @@ end
 local function brushTick(pc)
     local down = WK.worldPressed()
     if not down then return W.endStroke() end
-    if not isHost(pc) then
+    if not owns() then
         if not S.brush.saidGuest then S.brush.saidGuest = true; log("Brush: not painting - only the host places objects") end
         return
     end

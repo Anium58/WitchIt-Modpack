@@ -222,16 +222,16 @@ PAGES5.Arrange = function(P, pc, sel, lights, B, head)
     local part = PAGES5.part("Arrange")
     if part == "Drop" then
         head.primary(function() return S.snapGoal and "To point" or "Drop" end, function() act("snap", snapSel, creativePC(), sel_now()) end)
-        local row = Kit.flow(P.box())
-        Kit.choice(row, { label = "Fall", options = DROP.list,
+        -- (a labelled choice in a form row: in a flow its label took half the room and the value shrank
+        -- unreadable, live VM2 22.11)
+        Kit.choice(Kit.row(P.box(), "Fall"), { options = DROP.list,
             value = get("snapDir"), on_change = P.wrap(function(d) set("snapDir", d) end) })
-        options(P, row, { { "whole", "Whole" } })
+        options(P, Kit.flow(P.box()), { { "whole", "Whole" } })
         T5.grid(P.box(), { cell(P, "snapDist", "Range", "m", 10, 0, 0) })
         if S.snapGoal then P.button("Clear point", function() S.snapGoal = nil; refresh() end) end
         cube(P)
     elseif part == "Line up" then
-        local row = Kit.flow(P.box())
-        Kit.choice(row, { label = "Axis", options = { { label = "X", value = "X" }, { label = "Y", value = "Y" }, { label = "Z", value = "Z" } },
+        Kit.choice(Kit.row(P.box(), "Axis"), { options = { { label = "X", value = "X" }, { label = "Y", value = "Y" }, { label = "Z", value = "Z" } },
             value = get("axis"), on_change = P.wrap(function(axis) set("axis", axis) end) })
         -- (each way its own button: the one under the mouse shows where the objects go)
         B.align = {}

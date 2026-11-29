@@ -21,25 +21,35 @@ local sawSign=false;for _,w in ipairs(warnings) do if w:find('sign without a tas
 assert(sawSign,'a sign without its task is reported')
 -- A field holds amount x pool things on distinct tiles: one too small takes fewer (the game would
 -- look for free tiles for ever) and says so; one with no room at all is lengthened.
-local function garlic(task,corner)
-    local list={task,m(D.SIGN,2,0,-100)};if corner then list[#list+1]=corner end
-    local out,warn=B.build(list,{})
+local function garlic(task)
+    local out,warn=B.build({task,m(D.SIGN,2,0,-100)},{})
     for _,e in ipairs(out) do if e.class=='B_GarlicField' then return e.props,warn end end
 end
-local props,warn=garlic(m(D.TASK,2,0,0),m(D.AREA,2,300,300))
+local props,warn=garlic(m(D.TASK,2,0,0,{0,0,3,3,0,0}))
 assert(props.FieldWidth==2 and props.FieldLength==2 and props.FieldTargetAmount==4,'a 3x3 garlic field holds 4 (pool 2): '..props.FieldTargetAmount)
 local said=false;for _,w in ipairs(warn) do if w:find('room for 4',1,true) then said=true end end
 assert(said,'a field too small is reported')
-props=garlic(m(D.TASK,2,0,0),m(D.AREA,2,10,10))
+props=garlic(m(D.TASK,2,0,0,{0,0,1,1,0,0}))
 assert(props.FieldTargetAmount==1 and (props.FieldWidth+1)*(props.FieldLength+1)>=2,'a one-tile field is lengthened for one')
-props=garlic(m(D.TASK,2,0,0,{0,0,4,0,0,0}),m(D.AREA,2,300,600))
-assert(props.FieldWidth==3 and props.FieldLength==2,'a width set on the marker wins over the corner, the length comes from it')
 props=garlic(m(D.TASK,2,0,0))
-assert(props.FieldWidth==5 and props.FieldLength==5 and props.FieldTargetAmount==5,'no corner, no numbers: the game defaults')
+assert(props.FieldWidth==5 and props.FieldLength==5 and props.FieldTargetAmount==5,'no numbers: the game defaults')
 for _,e in ipairs(B.build({m(D.TASK,4,0,0,{9,0,3,3,0,0}),m(D.SIGN,4,0,-100)},{})) do
     if e.class=='B_CookingField' then assert(next(e.props)==nil,'a field the game keeps (not editable) gets nothing from the marker') end
 end
-for _,t in ipairs(D.types(D.AREA)) do assert(t.id==15 or D.TASKS[t.id].edit,'area corners only for fields the game sizes from the map') end
+-- Task areas are gone (Anium 22.11): a field's size is its numbers; the carry item's spot is a Tasks marker.
+assert(D.CATEGORIES[3]==nil and D.decode(json.encode({cat=3,type=2,p={}}))==nil,'no task area category')
+for _,c in ipairs(D.CATEGORY_IDS) do assert(D.CATEGORIES[c],'every category has its name') end
+assert(D.CATEGORIES[D.MISC]=='Miscellaneous','the misc category is called Miscellaneous')
+assert(D.type(D.TASK,D.CARRY_SPOT).name=='Carry valuables - item spot','the item spot is a Tasks type')
+local out,carryWarn=B.build({m(D.TASK,D.CARRY,0,0),m(D.SIGN,D.CARRY,0,-100),m(D.TASK,D.CARRY_SPOT,500,600)},{})
+for _,e in ipairs(out) do if e.class=='B_CarryField' then assert(e.props.StartPoint.X==500 and e.props.StartPoint.Y==600,'the item lies at its spot') end end
+for _,w in ipairs(carryWarn) do assert(not w:find('item spot',1,true),'a spot marker in Tasks counts: '..w) end
+local spot=B.one(m(D.TASK,D.CARRY_SPOT,1,2),{})[1]
+assert(spot.class=='B_CarryStartInteractionActor' and spot.lift and not spot.host,'the editor shows the item at its spot')
+assert(D.class('B_CarryStartInteractionActor'):find('/Tasks/TaskTargets/',1,true),'the item is a task target class')
+-- Rotten food lays out its own dishes (no tiles): no tile preview
+assert(not D.TASKS[7].t and not D.TASKS[7].play,'rotten food has no tiles')
+for id,td in pairs(D.TASKS) do assert((td.t~=nil)==(td.play~=nil),'a tile task says what is on its tiles: '..td.name) end
 local r=D.decode(D.encode({cat=D.SAB,type=6,p={1,2,3,4,5,6}}))
 assert(r.cat==D.SAB and r.type==6 and r.p[3]==3,'marker record round trip')
 print('PASS Imposturous build: fields, signs, meeting, sabotages, runes, cameras')

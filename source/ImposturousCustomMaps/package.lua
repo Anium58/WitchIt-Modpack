@@ -6,12 +6,12 @@ return function(R,C)
     -- each in the Utility palette (placed on the green screen); a marker of older maps may be any
     -- placed block. A marker's type and parameters are set in the edit screen (panel below).
     local MM=assert(R.packages.MapMarkers,'Imposturous needs MapMarkers')
-    local tints={[D.SIGN]={R=1,G=.85,B=.3,A=1},[D.TASK]={R=.3,G=1,B=.45,A=1},[D.AREA]={R=.3,G=.75,B=1,A=1},
+    local tints={[D.SIGN]={R=1,G=.85,B=.3,A=1},[D.TASK]={R=.3,G=1,B=.45,A=1},
         [D.SAB]={R=1,G=.35,B=.35,A=1},[D.MISC]={R=.8,G=.5,B=1,A=1}}
     MM.record({id=D.ID,version=D.VERSION,encode=D.encode,
         decode=function(data) local r=D.decode(data);if r and r.cat>0 then r.kind='imp.'..r.cat;r.colour=tints[r.cat];return r end end})
-    local about={[D.SIGN]='Shows which task is where.',[D.TASK]='Where hunters do a task.',
-        [D.AREA]='A corner of a task area, or a spot of an item.',[D.SAB]='Where a witch sabotages, or hunters undo it.',
+    local about={[D.SIGN]='Shows which task is where.',[D.TASK]='Where hunters do a task, or where its item lies.',
+        [D.SAB]='Where a witch sabotages, or hunters undo it.',
         [D.MISC]='Meeting table, cameras, win screen, witch portal.'}
     -- The edit screen's settings of the selected markers: type and the type's numbers (the category is
     -- the palette block's).
@@ -33,7 +33,7 @@ return function(R,C)
         slot:SetHorizontalAlignment(1);slot:SetVerticalAlignment(1)
         local row=P.native('HorizontalBox',frame)
         local labelBox=P.box(nil,148,32);P.auto(row,labelBox);labelBox:AddChild(labelScale)
-        local font=text.Font;font.Size=14;text:SetFont(font);text:SetJustification(2)
+        text:SetJustification(2);labelScale:SetStretch(3);labelScale:SetStretchDirection(1)   -- (as the number rows' labels: the game's own size, shrunk only to the place's width)
         P.space(row,8)
         local field=P.box(nil,282,32);P.auto(row,field);field:AddChild(switch)
         P.action(choice,{select=function()
@@ -41,20 +41,22 @@ return function(R,C)
             if option and option.value~=value then pick(option.value) end
         end})
     end
-    -- A new type's numbers: each at its lowest (0 for most: the game's own value).
+    -- A new type's numbers: each its initial value, else at its lowest (0 for most: the game's own value;
+    -- 0 too for a number with an automatic value).
     local function blank(cat,id)
         local p={0,0,0,0,0,0};local t=D.type(cat,id)
-        for _,pd in ipairs(t and t.params or {}) do p[pd.slot]=math.max(0,pd.min) end
+        for _,pd in ipairs(t and t.params or {}) do p[pd.slot]=pd.auto and 0 or pd.initial or math.max(0,pd.min) end
         return p
     end
-    -- What 0 means for a number (the game's own value): one note under the numbers.
+    -- What 0 means for a number (the game's own value): its row's tooltip (live VM2 22.11: a note under the
+    -- rows said each row's name again).
     local function zero(pd)
-        if pd.decoy then return pd.label..': 0 = game default ('..math.floor(pd.def*100+.5)..'%), n = n-1 %' end
-        if pd.zeroText then return pd.label..': 0 = '..pd.zeroText end
+        if pd.decoy then return '0: game default ('..math.floor(pd.def*100+.5)..'%), n: n-1 %' end
+        if pd.zeroText then return '0: '..pd.zeroText end
     end
     -- Its numbers as the colour rows have them (label, slider, field; the arrow back to 0), a
     -- number with names as a choice.
-    local B,match   -- (the map build and the match, made below)
+    local B,match,view,play   -- (the map build, the match, the Q map's editor view and the tasks' play, made below)
     local panel={fields=function(P)
         local first=P.first
         local types={}
@@ -62,25 +64,27 @@ return function(R,C)
         combo(P,'Type',types,first.type,function(t) P.change('p',function() return blank(first.cat,t) end);P.change('type',t);P.rebuild() end)
         local t=D.type(first.cat,first.type)
         local function set(pd,v) P.change('p',function(p) p={table.unpack(p)};p[pd.slot]=v;return p end) end
-        local zeros,last={},nil
         for _,pd in ipairs(t and t.params or {}) do
+            -- (an automatic number: its check box, and the number only without it - unticked, it starts at the
+            -- value worked out, the Q map's width as it is now)
+            if pd.auto then
+                P.checkbox(P.content,pd.auto,function() return first.p[pd.slot]==0 end,function(on)
+                    set(pd,on and 0 or math.max(pd.min,math.min(pd.max,math.floor(B.camera(match.markers(),match.starts()).frame.w/100+.5))))
+                    P.rebuild()
+                end):SetToolTipText(FText(pd.tip))
+            end
             if pd.names then
                 local options={}
                 for v=pd.min,pd.max do options[#options+1]={label=pd.names[v],value=v} end
                 combo(P,pd.label,options,first.p[pd.slot],function(v) set(pd,v) end)
-            else
-                last=P.slider(P.content,pd.label,pd.min,pd.max,1,pd.unit or '',function() return first.p[pd.slot] end,
+            elseif not (pd.auto and first.p[pd.slot]==0) then
+                local row=P.slider(P.content,pd.label,pd.min,pd.max,1,pd.unit or '',function() return first.p[pd.slot] end,
                     function(v) set(pd,v) end,'radius',math.max(0,pd.min))
-                zeros[#zeros+1]=zero(pd)
+                local tip=pd.help and (pd.help..(zero(pd) and '\n'..zero(pd) or '')) or zero(pd)
+                if tip then row:SetToolTipText(FText(tip)) end
             end
         end
-        if #zeros>0 then
-            local frame=P.box(P.content,420,0);frame:ClearHeightOverride()   -- (as tall as its lines)
-            frame.Slot:SetHorizontalAlignment(2)
-            local note=P.text(frame,table.concat(zeros,'\n'))
-            local font=last.DescriptiveLabelText.Font;font.Size=12;note:SetFont(font)   -- (the rows' letters)
-            note:SetAutoWrapText(true)
-        end
+        if first.cat==D.MISC and view.map[first.type] then view.fields(P) end
     end,
     -- What the map build would warn about (as a match starts it), in the panel's check.
     check=function()
@@ -109,12 +113,10 @@ return function(R,C)
     end
     local function basic(name) return '/Engine/BasicShapes/'..name..'.'..name end
     -- What a marker's look shows of the rest of the map (other: another marker, nil: a block that is
-    -- no marker): a task's field reaches to its area corner (and only the first task of a type has
-    -- it), the win screen has its camera unless a win camera marker is there, the meeting table's
+    -- no marker): the win screen has its camera unless a win camera marker is there, the meeting table's
     -- scrolls stand at the hunter spawns, the map camera frames everything.
     local function depends(info,other)
         if not other then return info.cat==D.MISC and (info.type==D.M.MEETING or info.type==D.M.MAP_CAMERA) end
-        if info.cat==D.TASK then return (other.cat==D.AREA or other.cat==D.TASK) and other.type==info.type end
         return info.cat==D.MISC and (info.type==D.M.MAP_CAMERA or info.type==D.M.WIN and other.cat==D.MISC and other.type==D.M.WIN_CAMERA)
     end
     local seen,all   -- the map's markers, found once per batch of looks
@@ -142,23 +144,14 @@ return function(R,C)
         if seen~=MM.batch then seen,all=MM.batch,match.markers() end
         local markers=all
         local objects=B.one(m,markers)
-        -- A tile task's field: its outline and a dot on each tile (where the game puts the task's
-        -- objects), as the map build sizes it (to its area corner, or the numbers).
-        local td=D.TASKS[info.type]
-        if info.cat==D.TASK and td and td.t and objects[1] then
-            local e,T=objects[1],td.t
-            local W,Lt=e.props.FieldWidth or td.w,e.props.FieldLength or td.l
-            local function spot(fx,fy) local x,y=D.rotate(fx,fy,o.Yaw);return e.x+x,e.y+y end
-            local function edge(ax,ay,bx,by)
-                local x1,y1=spot(ax,ay);local x2,y2=spot(bx,by)
-                local length=math.sqrt((x2-x1)^2+(y2-y1)^2)
-                shape(basic('Cube'),(x1+x2)/2,(y1+y2)/2,at.Z+3,{X=length/100,Y=.08,Z=.05},math.deg(math.atan(y2-y1,x2-x1)),0,0,FIELD)
-            end
-            local x0,x1,y0,y1=-T/2,Lt*T+T/2,-T/2,W*T+T/2
-            edge(x0,y0,x1,y0);edge(x0,y1,x1,y1);edge(x0,y0,x0,y1);edge(x1,y0,x1,y1)
-            if (Lt+1)*(W+1)<=200 then
-                for i=0,Lt do for j=0,W do local x,y=spot(i*T,j*T);disc(x,y,at.Z+3,17,FIELD) end end
-            end
+        -- A tile task: what a hunter sees on its tiles while doing it, and the field's outline (a line between two
+        -- points: a helper of the look, hidden by MapMarkers in the Marker view that shows only what is seen in play).
+        local td=info.cat==D.TASK and D.TASKS[info.type]
+        local function edge(a,b)
+            local dx,dy,dz=b.X-a.X,b.Y-a.Y,b.Z-a.Z
+            local h=math.sqrt(dx*dx+dy*dy)
+            shape(basic('Cube'),(a.X+b.X)/2,(a.Y+b.Y)/2,(a.Z+b.Z)/2+3,{X=math.sqrt(h*h+dz*dz)/100,Y=.08,Z=.05},
+                math.deg(math.atan(dy,dx)),math.deg(math.atan(dz,h)),0,FIELD)
         end
         -- (The game loads these classes only when asked: they come when loaded.)
         for _,e in ipairs(objects) do
@@ -166,6 +159,7 @@ return function(R,C)
                 local object=L.spawn(function(init) return match.object(e,actor:GetWorld(),init,class) end)
                 -- Runes hide themselves until a sabotage shows them.
                 if object and e.rune then object:SetActorTickEnabled(false);object:SetActorHiddenInGame(false) end
+                if object and td and td.play and e.class==td.field then play.draw(object,td,L,edge) end
             end)
         end
         local t=info.type
@@ -202,21 +196,16 @@ return function(R,C)
             arrow(s.x,s.y,s.z,s.yaw,s.pitch,CAMERA)
             arrow(at.X,at.Y,at.Z+5,D.YEET.turn and o.Yaw+D.YEET.turn or math.deg(math.atan(s.y-at.Y,s.x-at.X)),0,RED)
         end
-        -- Map camera: the frame of the Q map (an arrow at the side that is the top of the picture).
-        if t==D.M.MAP_CAMERA then
-            local f=B.camera(markers,match.starts()).frame
-            local x0,x1,y0,y1,z=f.cx-f.w/2,f.cx+f.w/2,f.cy-f.h/2,f.cy+f.h/2,f.z+5
-            bar(f.cx,y0,z,f.w,30,0);bar(f.cx,y1,z,f.w,30,0);bar(x0,f.cy,z,30,f.h,0);bar(x1,f.cy,z,30,f.h,0)
-            arrow(f.cx,y0,z,-90,0,CAMERA,3)
-        end
+        -- Map camera and cutouts: the frame of the Q map, a cutout's rectangle (preview.lua).
+        if view.map[t] then view.look(m,markers,{bar=bar,arrow=arrow},CAMERA) end
     end
     -- The palette's pictures: the game's own pictures of a thing of each category (user 11-20: not the
     -- drawn white icons that replaced them).
     local PICS='/Game/UserInterface/PropCollection/'
     local function pic(path) return PICS..path..'.'..path:match('[^/]+$') end
-    local icons={[D.SIGN]=pic('PropIcons/B_WitchItLogo_C'),[D.TASK]=pic('PropIcons/B_WoodAx_C'),[D.AREA]=pic('PropIcons/B_WoodAx_C'),
+    local icons={[D.SIGN]=pic('PropIcons/B_WitchItLogo_C'),[D.TASK]=pic('PropIcons/B_WoodAx_C'),
         [D.SAB]=pic('PlacableActorIcons/BP_HunterBlockingPhysicalDoor_C'),[D.MISC]=pic('PropIcons/B_Treasuremap_C')}
-    for cat=D.SIGN,D.MISC do
+    for _,cat in ipairs(D.CATEGORY_IDS) do
         MM.kind({name='imp.'..cat,code=4+cat,record=D.ID,panel=panel,
             carriers={MM.GREEN_SCREEN,'/Game/Blueprints/StaticProps/Placeable/BP_PlaceableStaticProp.BP_PlaceableStaticProp_C'},
             title='Imposturous: '..D.CATEGORIES[cat],description=about[cat]..' Select it to set its type.',
@@ -231,7 +220,9 @@ return function(R,C)
     B=dofile(dir..'build.lua')(D)
     local menu=dofile(dir..'menu.lua')(R,C,D)
     match=dofile(dir..'match.lua')(R,C,D,B)
-    local P={D=D,B=B,menu=menu,match=match,PKG=D.PKG}
+    view=dofile(dir..'preview.lua')(R,C,D,B,match,MM)
+    play=dofile(dir..'play.lua')(R,D,match)
+    local P={D=D,B=B,menu=menu,match=match,view=view,PKG=D.PKG}
     P.test=dofile(dir..'debug.lua')(R,C,P,R.packages.WindowKit)
     return P
 end

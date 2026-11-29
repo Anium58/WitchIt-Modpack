@@ -1,6 +1,9 @@
 -- The colour picker: every shape builds; the mouse picks the colour where it points (the ring sets
 -- the hue, the triangle saturation and brightness: its corners hue / white / black); a typed #RRGGBB
 -- is taken.
+local game = dofile('review-tests/reflection/game.lua')
+local WIDGETS = {'/Script/UMG.Widget', '/Script/UMG.SizeBox', '/Script/UMG.Overlay', '/Script/UMG.Image', '/Script/UMG.CanvasPanel',
+    '/Script/UMG.WrapBox', '/Script/UMG.VerticalBox', '/Script/UMG.HorizontalBox'}
 local function widget()
     local w = {children = {}, Slot = {}}
     setmetatable(w.Slot, {__index = function() return function() end end})
@@ -10,7 +13,7 @@ local function widget()
         if k == 'GetDesiredSize' then return function() return {X = 380, Y = 30} end end
         return function() end
     end})
-    return w
+    return game.stub(WIDGETS, w)
 end
 FText = FText or function(s) return s end
 local mouse = {X = 0, Y = 0}
@@ -35,8 +38,8 @@ end, input = function(_, o)
     return widget(), function(t) shown[o.hint] = t; if o.hint == '#RRGGBB' then hexSet = t end end
 end}
 local I = {native = function(parent, kind) local w = widget(); w.parent = parent; w.kind = kind; return w end,
-    object = function() return {GetMousePositionOnViewport = function() return mouse end} end}
-local W = {picture = function() return {} end, button = function() local b = widget(); b.MyButton = widget(); return b end}
+    object = function() return game.stub('/Script/UMG.WidgetLayoutLibrary', {GetMousePositionOnViewport = function() return mouse end}) end}
+local W = {picture = function() return {} end, button = function() return widget() end}
 U.button = W.button
 R.call = function(f, ...) return f(...) end
 dofile('candidate/runtime-source/UIKit/mouse.lua')(R, C, U, I)   -- (the mods' one mouse service)

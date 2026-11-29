@@ -1,8 +1,8 @@
 -- What Creative Tools' scripts (main.lua, groups.lua, pages.lua) share besides its windows
 -- (WindowKit) and the level (WorldKit): small files and its keys as Witch It+ shortcuts.
-return function(R, Core)
+return function(R)
     local WK, UI = R.packages.WorldKit, R.packages.UIKit
-    local W = {valid = WK.valid, addrOf = WK.addrOf, levelKey = WK.levelKey}
+    local W = {valid = WK.valid, addrOf = WK.addrOf}
     -- ---------------------------------------------------------------- small files
     function W.readFile(path)
         local f = io.open(path, "rb")
@@ -19,13 +19,15 @@ return function(R, Core)
         return true
     end
     -- ---------------------------------------------------------------- keys
-    -- Each action is a Witch It+ shortcut (the game's Key Bindings list: a key and a spare). G group,
+    -- Each action is a Witch It+ shortcut (the game's Key Bindings list: a key and a spare). O the Tools
+    -- window, X the Explorer (TODO 295: 9 and 7 were the game's Selection 9 / 7 in Creative - the whole
+    -- number row is the game's there; O and X are no key of the game's, in Creative or a match). G group,
     -- U ungroup, hold E single pieces, hold Shift a frame selection (Shift too: added), Z undo, F go to (F4 / F5 belong to Creative, F11 is full
     -- screen, F12 Steam's screenshot key); hold M measures with left clicks, mouse button 4 sets a measure point. action -> default key, its line in the list (the frame
     -- and its add key share Shift: by default a frame adds).
     -- (its line: a few words; what it does in full on hover)
     local KEYS = {
-        tools_panel = { "9", "Tools window" }, explorer = { "7", "Explorer window", "The Object Explorer window" },
+        tools_panel = { "O", "Tools window" }, explorer = { "X", "Explorer window", "The Object Explorer window" },
         group = { "G", "Group selection" }, ungroup = { "U", "Ungroup" },
         single_pick = { "E", "Pick single pieces", "Hold: a click picks single pieces of a group" },
         undo = { "Z", "Undo", "Undo the last change" }, go_to = { "F", "Go to selection" },
@@ -49,16 +51,12 @@ return function(R, Core)
                 handlers[action] = {}
                 local k = KEYS[action]
                 R.key(id(action), k[1], function() for _, f in ipairs(handlers[action]) do f() end end,
-                    {label = k[2], tip = k[3], context = "Creative" })
+                    {label = k[2], tip = k[3], places = {"creative"}})
             end
             table.insert(handlers[action], fn)
         end
     end
     -- ---------------------------------------------------------------- the game being played, failures
-    function W.gameMode()
-        if not WK.level() then return nil end
-        return Core.session().is_creative and "creative" or "other"
-    end
     W.showError, W.input = UI.error_line, UI.input
     function W.setText(tb, s) if tb then tb:SetText(FText(s)) end end
     return W

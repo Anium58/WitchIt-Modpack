@@ -1,6 +1,7 @@
 -- Switch links: as the game stores a Creative map, each switch gets the next number after every
 -- other object's and its live links to other switches; links it has keep; a vanilla session is left
 -- alone. (Live 11-17: lever 1 -> lever 2 saved as ids 1, 2 and targets {2}, back after loading.)
+local game=dofile('review-tests/reflection/game.lua')
 local dir='candidate/runtime-source/CreativeSwitches/'
 local hooks,logs={},{}
 local function array(items)
@@ -24,10 +25,10 @@ local function actor(x,targets)
     local a={TargetList=array(targets or {})}
     function a:K2_GetActorLocation() return {X=x,Y=0,Z=0} end
     function a:GetAddress() return x end
-    return a
+    return game.stub('/Game/Blueprints/StaticProps/Placeable/Utility/BP_Switch.BP_Switch_C',a)
 end
 local lever2=actor(200)
-local lever1=actor(100,{lever2,{GetAddress=function() return 'door' end}})
+local lever1=actor(100,{lever2,game.stub('/Script/Engine.Actor',{GetAddress=function() return 'door' end})})
 actors={lever1,lever2}
 -- (as the game stores them: id 0, a link to a door (id 4) kept, none to the other switch)
 local s1={Id=0,Location={X=100,Y=0,Z=0},SwitchTargets=array({4})}

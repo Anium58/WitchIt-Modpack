@@ -4,7 +4,7 @@
 -- "test" on Tower came back as "test" on the empty template). While a playtest starts or ends, a layout
 -- of another level that this level's folder also has under its name is taken from this level's folder.
 return function(R,C)
-    local L=C.LAYOUT
+    local L=R.packages.MapKit.LAYOUT
     local GM='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameMode.B_CreativeGameMode_C:'
     local level   -- the level playtested, while its playtest starts or ends
     for _,fn in ipairs({'BeginPlayTest','EndPlayTest'}) do

@@ -6,71 +6,28 @@ return function(D)
     local function first(by,c,t) return ((by[c] or {})[t] or {})[1] end
     local function list(by,c,t) return (by[c] or {})[t] or {} end
 
-    -- The Q map camera: straight down at yaw -90 (the game draws the player arrow with the raw look yaw,
-    -- which matches only that turn), FOV 40, 16:9 around everything with 15 m margin, unless the map
-    -- camera marker gives the centre, size and the height above which blocks are left out.
-    local function mapCamera(markers,cams,starts)
-        local m=cams[1]
-        local pts,maxZ={},-math.huge
-        for _,f in ipairs(markers) do
-            local r=f.rec
-            if not (r.cat==D.MISC and r.type>=D.M.WIN and r.type<=D.M.MAP_CAMERA) then pts[#pts+1]={f.x,f.y};maxZ=math.max(maxZ,f.z) end
-        end
-        for _,s in ipairs(starts) do pts[#pts+1]={s.X,s.Y};maxZ=math.max(maxZ,s.Z) end
-        if #pts==0 and not m then return end
-        if #pts==0 then pts[1]={m.x,m.y};maxZ=m.z end   -- (the camera marker alone: around it)
-        local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
-        for _,q in ipairs(pts) do minX,maxX,minY,maxY=math.min(minX,q[1]),math.max(maxX,q[1]),math.min(minY,q[2]),math.max(maxY,q[2]) end
-        local cx,cy=(minX+maxX)/2,(minY+maxY)/2
-        if m then cx,cy=m.x,m.y end
-        local size
-        if m and m.rec.p[1]>0 then size=m.rec.p[1]*100
-        else
-            local hx=math.max(math.abs(maxX-cx),math.abs(minX-cx))
-            local hy=math.max(math.abs(maxY-cy),math.abs(minY-cy))
-            size=math.max(2*hx+1500,(2*hy+1500)*16/9)
-        end
-        local h=(size/2)/math.tan(math.rad(D.MAP_FOV/2))
-        local minZ=math.huge
-        for _,f in ipairs(markers) do minZ=math.min(minZ,f.z) end
-        if minZ==math.huge then minZ=maxZ end
-        return {class='B_SabotageCamera',x=cx,y=cy,z=(m and m.z or maxZ)+h,yaw=-90,
-            map={hideAbove=m and m.rec.p[2]>0 and m.z+m.rec.p[2]*100 or nil},
-            frame={cx=cx,cy=cy,w=size,h=size*9/16,z=m and m.z or minZ}}
-    end
-
-    -- The Q map camera of these markers (its frame: the area the map picture shows).
-    function B.camera(markers,starts)
-        local cams={}
-        for _,m in ipairs(markers) do if m.rec.cat==D.MISC and m.rec.type==D.M.MAP_CAMERA then cams[#cams+1]=m end end
-        return mapCamera(markers,cams,starts)
-    end
+    -- The Q map camera and what its picture leaves out (map.lua).
+    local Map=dofile(debug.getinfo(1,'S').source:match('^@(.+[\\/])')..'map.lua')(D)
+    B.map=Map
+    B.camera=Map.camera
 
     -- The objects of single markers, as the map build and the editor's look both make them.
-    -- A task's field; the first task of its type spans to its area corner (the game's tiles) where
-    -- its width or length is 0. An editable field holds amount x pool things on distinct tiles: a
-    -- field too small takes fewer, at least one (lengthened for that), and says so (note).
-    local function field(m,td,t,corner)
+    -- A task's field, its size from the marker's numbers (0: the game's). An editable field holds amount x
+    -- pool things on distinct tiles: a field too small takes fewer, at least one (lengthened for that), and
+    -- says so (note).
+    local function field(m,td)
         local p,props=m.rec.p,{}
-        local x,y,note=m.x,m.y,nil
+        local note
         if td.decoys and p[2]>0 then props.DummyChance=(p[2]-1)/100 end
         if td.edit then
             local W,L=p[3]>0 and p[3]-1 or td.w,p[4]>0 and p[4]-1 or td.l
-            if corner then
-                local lx,ly=D.rotate(corner.x-m.x,corner.y-m.y,-m.yaw)
-                local ox,oy=0,0
-                if p[4]==0 then L=math.floor(math.abs(lx)/td.t+.5);ox=math.min(lx,0) end
-                if p[3]==0 then W=math.floor(math.abs(ly)/td.t+.5);oy=math.min(ly,0) end
-                ox,oy=D.rotate(ox,oy,m.yaw)
-                x,y=m.x+ox,m.y+oy
-            end
             local asked=p[1]>0 and p[1] or td.amount
             local amount=math.max(1,math.min(asked,math.floor((W+1)*(L+1)/td.pool)))
             while (W+1)*(L+1)<amount*td.pool do L=L+1 end
             if amount<asked then note=td.name..': the field has room for '..amount..' (asked '..asked..')' end
             props.FieldWidth,props.FieldLength,props.FieldTargetAmount=W,L,amount
         end
-        return {class=td.field,x=x,y=y,z=m.z+(td.dz or 0),yaw=m.yaw,props=props,host=true,note=note}
+        return {class=td.field,x=m.x,y=m.y,z=m.z+(td.dz or 0),yaw=m.yaw,props=props,host=true,note=note}
     end
     local function sign(s,t) return {class='B_TaskStarter',x=s.x,y=s.y,z=s.z+D.SIGN_DZ,yaw=s.yaw+90,props={TaskType=t},sign=t} end
     local function runes(m,kind,length)
@@ -99,10 +56,9 @@ return function(D)
         if c==D.MISC and t==D.M.MONITOR then return {class='B_SpyMonitor',x=m.x,y=m.y,z=m.z,yaw=m.yaw+180,lift='SM_SpyGlasses',host=true,monitor=m.rec.p[1]} end
         if c==D.MISC and t==D.M.WITCH_PORTAL then return {class='B_ImpostorWitchPortal',x=m.x,y=m.y,z=m.z,yaw=m.yaw,lift='StaticMesh',host=true} end
     end
-    -- What one marker shows (the editor's look): its objects, a task's field spanning to its area
-    -- corner as the map build makes it (markers: all of the map's, in the build's order; key: which
-    -- block a marker is); none
-    -- for markers that stand for a point (corners, cameras, map buttons, the win screen).
+    -- What one marker shows (the editor's look): its objects as the map build makes them (markers: all of
+    -- the map's); the Carry valuables item where it lies (in play the game puts it 1 m above the spot, the
+    -- look rests it on it); none for markers that stand for a point (cameras, map buttons, the win screen).
     -- The rune code's length: the portal marker's (0 or none: the game's 5, at most 9) - one answer for
     -- the editor's look and the built map (audit 11-20: the look always drew 5).
     local function codeLength(markers)
@@ -114,14 +70,8 @@ return function(D)
     function B.one(m,markers)
         local c,t=m.rec.cat,m.rec.type
         local td=D.TASKS[t]
-        if c==D.TASK and td then
-            local task,corner
-            for _,o in ipairs(markers) do
-                if o.rec.type==t and o.rec.cat==D.TASK and not task then task=o end
-                if o.rec.type==t and o.rec.cat==D.AREA and not corner then corner=o end
-            end
-            return {field(m,td,t,task and task.key==m.key and corner or nil)}
-        end
+        if c==D.TASK and td then return {field(m,td)} end
+        if c==D.TASK and t==D.CARRY_SPOT then return {{class='B_CarryStartInteractionActor',x=m.x,y=m.y,z=m.z,yaw=m.yaw,lift='StaticMesh'}} end
         if c==D.SIGN and td then return {sign(m,t)} end
         if c==D.SAB and (t==D.S.RUNE_CODE or t==D.S.RUNE_PAD) then return runes(m,t,codeLength(markers)) end
         local e=single(m)
@@ -140,19 +90,19 @@ return function(D)
         local function tname(t) return D.TASKS[t] and D.TASKS[t].name or '?' end
 
         -- Task fields (host) and their signs (every machine).
-        local carry=first(by,D.AREA,D.CARRY)
+        local carry=first(by,D.TASK,D.CARRY_SPOT)
         for _,t in ipairs(D.TASK_IDS) do
             local td=D.TASKS[t]
             local areas,signs=list(by,D.TASK,t),list(by,D.SIGN,t)
             if #areas>1 and t~=8 then warn[#warn+1]=tname(t)..': several task markers - the game only uses the first' end
             if #areas>0 and #signs==0 then warn[#warn+1]=tname(t)..': task without a sign' end
             if #signs>0 and #areas==0 then warn[#warn+1]=tname(t)..': sign without a task - sign not created' end
-            for i,m in ipairs(areas) do
-                local e=field(m,td,t,i==1 and first(by,D.AREA,t) or nil)
+            for _,m in ipairs(areas) do
+                local e=field(m,td)
                 if e.note then warn[#warn+1]=e.note end
                 if t==D.CARRY then
                     if carry then e.props.StartPoint={X=carry.x,Y=carry.y,Z=carry.z+100}
-                    else warn[#warn+1]='Carry valuables: no item spot (Task areas > Carry valuables - item spot)' end
+                    else warn[#warn+1]='Carry valuables: no item spot (Tasks > Carry valuables - item spot)' end
                 end
                 add(e)
             end
@@ -197,7 +147,7 @@ return function(D)
             local c=D.yeet_camera(yeet)
             add({class='B_VoteOutCamera',x=c.x,y=c.y,z=c.z,yaw=c.yaw,pitch=c.pitch,roll=0})
         end
-        local camera=mapCamera(markers,list(by,D.MISC,D.M.MAP_CAMERA),starts)
+        local camera=Map.camera(markers,starts)
         if camera then add(camera) end
 
         -- Sabotages (host). The storm and the bomb collect their crystals and cauldrons; the build links them.

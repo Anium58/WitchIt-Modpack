@@ -6,12 +6,15 @@ local R={saved_root='/saves/WitchItRuntime/',log=function() end,
     native={frame=function(_,path,value) local k=path:match('^LayoutData%.(.+)$');assert(k,path)
         if value~=nil then current[k]=value;return true end;return current[k] end},
     pre=function(path,fn) hooks['pre '..path:match(':(%w+)$')]=fn end,post=function(path,fn) hooks['post '..path:match(':(%w+)$')]=fn end}
-local C={LAYOUT={file='F',map='M'}}
+local C={}
+R.packages={MapKit={LAYOUT={file='F',map='M'}}}
 local files={['/saves/SaveGames/Tower/test_AutoSave.pl']=true,['/saves/SaveGames/CustomEmpty/test_AutoSave.pl']=true}
 local open=io.open
 io.open=function(path) if files[path] then return {close=function() end} end end
 dofile('candidate/anium/CreativeToolsPlus/Scripts/playtest.lua')(R,C)
-local gm={GetWorld=function() return {GetFName=function() return {ToString=function() return 'Tower' end} end} end}
+local game=dofile('review-tests/reflection/game.lua')
+local world=game.stub('/Script/Engine.World',{GetFName=function() return {ToString=function() return 'Tower' end} end})
+local gm=game.stub('/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameMode.B_CreativeGameMode_C',{GetWorld=function() return world end})
 local function load(layout) current=layout;hooks['pre LoadLayout'](gm);return layout end
 local other=load({F='test_AutoSave',M='CustomEmpty'})
 assert(other.M=='CustomEmpty','outside a playtest a layout loads as it is')

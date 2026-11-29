@@ -28,9 +28,9 @@
 local R, Core, Kit, scripts = ...
 local ICONS = scripts:gsub("Scripts[\\/]$", "") .. "icons/"   -- (this mod's pictures)
 local function icon(name) return Kit.picture(ICONS .. name .. ".png") end
-local W = dofile(scripts .. "support.lua")(R, Core)   -- files, keys, loops, failures on the screen
+local W = dofile(scripts .. "support.lua")(R)   -- files, keys, loops, failures on the screen
 local WK = assert(R.packages.WorldKit, "Creative Tools needs WorldKit")   -- the level's objects, changes and undo
-W.editorKeys = dofile(scripts .. "editorkeys.lua")(R, function() return WK.pc() end)   -- the game's editor keys, rebindable
+W.editorKeys = dofile(scripts .. "editorkeys.lua")(R, function() return WK.pc() end, Core)   -- the game's editor keys, rebindable
 local function log(msg) R.log("CreativeTools", "%s", tostring(msg)) end
 local valid, addrOf = W.valid, W.addrOf
 local function rnd(a, b) if b <= a then return a end return a + math.random() * (b - a) end
@@ -51,7 +51,7 @@ local DEF = {
     step = 50, angle = 15, group = true, scaleStep = 10,
     axis = "X", snapDir = "Contact point side (object)", snapDist = 100,
     keepScale = true, anchor = "Bottom", ax = 0, ay = 0, az = -100,
-    markSize = 12, show3d = false, groupSelect = true, explorerIcons = true, hideKeyHints = false, dragSelect = false, gizmoOnlyDrag = false, focusOnTouch = false, maxSel = 2000, dot = 4, limits = true, world = 1,
+    markSize = 12, groupSelect = true, explorerIcons = true, hideKeyHints = false, dragSelect = false, gizmoOnlyDrag = false, focusOnTouch = false, maxSel = 2000, limits = true, world = 1,
     gizmoSnap = false, gizmoClick = false, canchor = "Centre", cax = 0, cay = 0, caz = 0,
     curveCount = 10, curveSpace = 0, curveLift = 0, curveTurn = "line", curveShape = "Through points", copiesGroup = false,
 }
@@ -59,6 +59,8 @@ local SET = R.settings("CreativeToolsPlus", DEF)
 -- The colour picker of the colour panel (picker.lua), its settings in this mod's.
 -- A playtest comes back to the map it left (playtest.lua; user 11-20: in Creative Tools).
 dofile(scripts .. "playtest.lua")(R, Core)
+-- A new map starts with the layout chosen on the host screen (layouts.lua; user 11-30: Empty or one of the game's).
+dofile(scripts .. "layouts.lua")(R, Core, R.packages.WorldKit)
 local PK = dofile(scripts .. "picker.lua")(R, Core, R.packages.UIKit, R.packages.UIKit.parts, SET)
 -- The game's prop palette: every prop placeable, locked ones dimmed; themes beside the search (palette.lua).
 dofile(scripts .. "palette.lua")(R, Kit, function(msg) R.log("CreativeTools", "%s", tostring(msg)) end,
@@ -70,10 +72,9 @@ local raise          -- (further down) the game's selection limit, as the settin
 local function get(k) return SET[k] end
 local function set(k, v)
     if v == nil or SET[k] == v then return end
-    -- (user 11-20: "Click sets point" turned itself on - who turns it on, told in the log)
-    if k == "gizmoClick" and v then log("Click sets point turned on by:\n" .. debug.traceback()) end
     SET[k] = v; touch()
     if k == "maxSel" then raise() end
+    if k == "limits" then WK.lift_limits(v == false) end
     R.save_settings("CreativeToolsPlus")
 end
 
@@ -83,11 +84,13 @@ local v3, vcopy, vadd, vsub, vmul, vmul3, vcross, vlen, vnorm, axes, mFromRot, m
     WK.M.v3, WK.M.vcopy, WK.M.vadd, WK.M.vsub, WK.M.vmul, WK.M.vmul3, WK.M.vcross, WK.M.vlen, WK.M.vnorm, WK.M.axes, WK.M.mFromRot, WK.M.mToRot, WK.M.mApply, WK.M.mMul, WK.M.mT, WK.M.mBetween, WK.M.mirrorRot
 
 -- ---------------------------------------------------------------- the level's objects (WorldKit)
-local creativePC, playTest, isHost, cls, isA = WK.pc, WK.playtest, WK.isHost, WK.class, WK.isA
+local creativePC, playTest, cls, isA = WK.pc, WK.playtest, WK.class, WK.isA
+local owns = Core.owns   -- (whether this machine runs the level: the host, or Creative alone - Core's one answer)
 local LIGHT_PATH = WK.LIGHT
 local selection, getLoc, getRot, getScale, bounds, groupBox, localBounds = WK.selection, WK.getLoc, WK.getRot, WK.getScale, WK.bounds, WK.groupBox, WK.localBounds
 local limitScale = WK.limitScale
-function WK.limits() return get("limits") ~= false end   -- (the setting itself, read when asked)
+-- The game's size limits: WorldKit keeps them unless this setting lifts them (its one writer: here, and on change in set).
+WK.lift_limits(get("limits") == false)
 
 -- ---------------------------------------------------------------- contact point
 local ANCHORS = { { "Centre", 0, 0, 0 }, { "Bottom", 0, 0, -1 }, { "Top", 0, 0, 1 }, { "Front (+X)", 1, 0, 0 }, { "Back (-X)", -1, 0, 0 },
@@ -117,7 +120,6 @@ local toWorld = WK.toWorld
 -- ---------------------------------------------------------------- changing the level and undo (WorldKit)
 local moveMany, moveActor, fullName, resolve = WK.moveMany, WK.move, WK.fullName, WK.resolve
 local placeCopy = WK.copy
-local function deleteActors(pc, list) WK.delete(pc, list) end
 local undoBegin, undoEnd = WK.undo.begin, WK.undo.finish
 
 -- ---------------------------------------------------------------- groups + object explorer (groups.lua)
@@ -128,11 +130,12 @@ GR = dofile(scripts .. "groups.lua")({ Kit = Kit, W = W, WK = WK, R = R, Core = 
     icon = icon, dir = scripts:gsub("Scripts[\\/]$", ""),
     undoGroups = function(snap) WK.undo.add("groups", function() local before = snap(); return function() GR.restore(before) end end) end })
 -- Groups travel inside the map as its optional map data (MAPDATA.md).
-Core.map.module("anium.groups", { optional = true, save = function()
+local MapKit = R.packages.MapKit
+MapKit.module("anium.groups", { optional = true, save = function()
     local data = GR.record()
     if data then return 1, R.json.encode(data) end
 end })
-Core.map.on_load(function(records, _, info)
+MapKit.on_load(function(records, _, info)
     local r = records["anium.groups"]
     GR.load(r and R.json.decode(r.data), info.layout_id)
 end)
@@ -146,8 +149,6 @@ local S = {
     point = { on = false, at = nil },   -- (a point clicked in the level: Ring's centre, Mirror's plane)
 }
 local hint = nil   -- the line at the top telling what a click in the level does now
-local EK = assert(R.packages.EffectKit, "Creative Tools needs EffectKit")   -- 3D dots
-local V = EK.dots()
 local MK = WK.newMarks()
 local lastMarks = {}   -- the screen marks of the view (the frame step adds the gizmo's)
 -- The window's controls of this build: the status line, the measure texts, and per page the
@@ -419,8 +420,13 @@ local WORLD = {
 }
 
 -- Planning, shared by previews and actions (plan.lua).
-local PL = dofile(scripts .. "plan.lua"){ R = R, Kit = Kit, scripts = scripts, W = W, WK = WK, log = log, valid = valid, addrOf = addrOf, rnd = rnd, nameOf = nameOf, num = num, get = get, set = set, v3 = v3, vcopy = vcopy, vadd = vadd, vsub = vsub, vmul = vmul, vmul3 = vmul3, vcross = vcross, vlen = vlen, vnorm = vnorm, mFromRot = mFromRot, mToRot = mToRot, mApply = mApply, mMul = mMul, mT = mT, mBetween = mBetween, mirrorRot = mirrorRot, creativePC = creativePC, isHost = isHost, cls = cls, selection = selection, getLoc = getLoc, getRot = getRot, getScale = getScale, bounds = bounds, groupBox = groupBox, limitScale = limitScale, anchorFrac = anchorFrac, anchorLocal = anchorLocal, toWorld = toWorld, moveMany = moveMany, moveActor = moveActor, fullName = fullName, resolve = resolve, placeCopy = placeCopy, deleteActors = deleteActors, undoBegin = undoBegin, undoEnd = undoEnd, GR = GR, S = S, status = status, warn = warn, K = K, act = act, rebuild = rebuild, dirty = function() stale = true end }
+local PL = dofile(scripts .. "plan.lua"){ R = R, Kit = Kit, scripts = scripts, W = W, WK = WK, log = log, valid = valid, addrOf = addrOf, rnd = rnd, nameOf = nameOf, num = num, get = get, set = set, v3 = v3, vcopy = vcopy, vadd = vadd, vsub = vsub, vmul = vmul, vmul3 = vmul3, vcross = vcross, vlen = vlen, vnorm = vnorm, mFromRot = mFromRot, mToRot = mToRot, mApply = mApply, mMul = mMul, mT = mT, mBetween = mBetween, mirrorRot = mirrorRot, creativePC = creativePC, owns = owns, cls = cls, selection = selection, getLoc = getLoc, getRot = getRot, getScale = getScale, bounds = bounds, groupBox = groupBox, limitScale = limitScale, anchorFrac = anchorFrac, anchorLocal = anchorLocal, toWorld = toWorld, moveMany = moveMany, moveActor = moveActor, fullName = fullName, resolve = resolve, placeCopy = placeCopy, undoBegin = undoBegin, undoEnd = undoEnd, GR = GR, S = S, status = status, warn = warn, K = K, act = act, rebuild = rebuild, dirty = function() stale = true end }
 PG, GZ, ALIGN = PL.PG, PL.GZ, PL.ALIGN
+-- Hunter blockers' size handles (blockers.lua: points of the gizmo), the hitbox view (hitboxes.lua: its lines are
+-- WorldKit marks, in the level as the tools' are), a playtest's physics pause and props kept into the map (playtools.lua).
+local BLOCKERS = dofile(scripts .. "blockers.lua"){ WK = WK }
+dofile(scripts .. "hitboxes.lua"){ R = R, WK = WK, W = W, log = log }
+dofile(scripts .. "playtools.lua"){ R = R, Core = Core, WK = WK, W = W, log = log }
 -- ---------------------------------------------------------------- the pages
 -- Each page builds its controls with a builder (P); clicks and changes act at once, as the page's.
 sel_now = function() return creativePC() and selection(creativePC()) or {} end
@@ -707,12 +713,15 @@ local function build3(box)
     local notes, t = drawPage(main, tool, nil, pc, sel, lights)
     -- (the gizmo's settings: its own panel at the bottom left while its points show, user 11-20)
     local gizmo = #gizmoHandles(pc, sel) > 0 or GIZMO_TOOLS[t] ~= nil
-    local foot = Kit.flow(main)
-    view.status = Kit.fill(Kit.text(foot, { text = "", wrap = false }))
+    -- (the status line wraps at the window's edge: a report as "Copies: 7 made and grouped - one click selects them
+    -- all" was cut off there, live VM2 22.11, TODO 319)
+    view.status = Kit.text(main, { text = "" })
     if gizmo then notes[#notes + 1] = "Gizmo: drag its arrows, rings or middle dot in the level; click a grey dot to pick that point." end
     notes[#notes + 1] = K("tools_panel") .. " Tools window. Numbers: drag sideways, click to type, or turn the wheel over them."
     notes[#notes + 1] = "Hold " .. K("single_pick") .. ": a click picks just one object of a group. Hold " .. K("frame_select") .. " and drag in the level: everything in the frame is selected (" .. K("frame_add") .. " held too: added). " .. K("go_to") .. " goes to the selection. "
         .. K("group") .. " group, " .. K("ungroup") .. " ungroup."
+    notes[#notes + 1] = R.key_label("anium.hitboxes") .. " shows hitboxes, then meshes. In a playtest: " .. R.key_label("anium.physics")
+        .. " pauses physics, " .. R.key_label("anium.pose") .. " keeps the prop you are into the map."
     window.help(table.concat(notes, "\n"))
     view.shape = shape(sel)
     state()
@@ -898,8 +907,6 @@ R.options(function(rows, U)
     end
     local list = {
         number("markSize", "Marker size", 2, 40, 1, "Screen dots of the tools, in pixels."),
-        check("show3d", "3D markers", "Also balls in the level at the tools' points."),
-        number("dot", "3D marker size", 0.5, 20, 0.5, "In cm."),
         check("limits", "Game size limits", "Sizes stay inside what the game allows."),
         check("groupSelect", "Click selects group", "A click on a grouped object selects the whole group (hold " .. K("single_pick") .. " for one)."),
         number("maxSel", "Selection limit", 25, 2000, 25, "Objects selected at once (the game: 25)."),
@@ -923,8 +930,8 @@ R.post("/Game/UserInterface/Maps/WB_MapList.WB_MapList_C:Get_Button_UserMaps_Vis
     if mode and mode:GetFName():ToString():find("Creative", 1, true) then return 0 end
 end)
 
--- ---------------------------------------------------------------- markers (screen dots + optional 3D balls)
-local PINK, BLUE, GREEN, YELLOW, WHITE, CYAN = EK.colors.pink, EK.colors.blue, EK.colors.green, EK.colors.yellow, { R = 1, G = 1, B = 1, A = 1 }, { R = 0.2, G = 1, B = 1, A = 1 }
+-- ---------------------------------------------------------------- markers (WorldKit marks: balls and rods in the level)
+local PINK, BLUE, GREEN, YELLOW, WHITE, CYAN = WK.colors.pink, WK.colors.blue, WK.colors.green, WK.colors.yellow, { R = 1, G = 1, B = 1, A = 1 }, { R = 0.2, G = 1, B = 1, A = 1 }
 -- One page's marks (run as that page: its contact point); keys are the page's own.
 local function pageMarkers(t, pc, sel, list)
     local B = view.buttons[t] or {}
@@ -1168,20 +1175,14 @@ gizmoHandles = function(pc, sel)
         inCtx(t ~= "Measure" and ctx or nil, pageHandles, t, pc, sel, out, ctx)
         pageNow = nil
     end
+    -- (a selected hunter blocker's size handles, whatever the page)
+    BLOCKERS.handles(function(h) h.id = "size" .. h.id; out[#out + 1] = h end, pc, sel)
     return out
 end
 local function updateMarkers(pc, sel)
     local list = {}
     if shown() or PL.measureOn() then list = markers(pc, sel) end
     lastMarks = list
-    -- optional 3D balls for the dots
-    V:begin(W.levelKey())
-    if shown() and get("show3d") then
-        for i, m in ipairs(list) do
-            if m.kind == "dot" and i <= 120 then V:dot(m.key, m.pos, m.color, math.max(0.1, num(get("dot"), 4))) end
-        end
-    end
-    V:finish()
 end
 
 -- ---------------------------------------------------------------- clicks in the level, and the hint
@@ -1265,19 +1266,19 @@ local function frameTick()
         updateMarkers(pc, sel)
         -- (a drag keeps its handles: they hold only numbers)
         if not GZ.dragging() then S.handles = gizmoHandles(pc, sel) end
+        -- (another tool or page - the focus moved too: the gizmo put away by its x is back, TODO 309)
+        local pagesNow = table.concat(shownPages(), ",")
+        if pagesNow ~= S.gizmoPages then S.gizmoPages = pagesNow; GZ.back("another tool or page") end
         S.gizmoPanel(pc, S.handles ~= nil and #S.handles > 0 and not GZ.dismissed())
     end
     if S.gzRebuild and not GZ.dragging() then S.gzRebuild = false; refresh() end
     -- gizmo on the tool's points (first: a click on the gizmo is not a click for the tool)
-    local gzList = nil
-    if S.handles and #S.handles > 0 then
-        local pressed
-        pressed = WK.worldPressed()
-        local m, consumed, finished = GZ.update(pc, S.handles, pressed)
-        gzList = m
-        if consumed then WK.takePress() end   -- (the button is the gizmo's until it is let go: no tool takes it)
-        if finished then refresh(); PG.takeDirty() end
-    end
+    -- (no points: it puts its actors away)
+    local gzList, consumed, finished = GZ.update(pc, S.handles or {}, WK.worldPressed())
+    -- (the button is the gizmo's until it is let go: no tool takes it; what it picked - a point, or the gizmo back
+    -- by a dot's click - is drawn again next step, its panel with it: live VM2 22.11 the gizmo came back without it)
+    if consumed then WK.takePress(); stale = true end
+    if finished then refresh(); PG.takeDirty() end
     if not WK.taken() then
         if brushing then
             pageNow = "Brush"
@@ -1295,10 +1296,10 @@ local function frameTick()
         end
     end
     local list = lastMarks
-    if (gzList and #gzList > 0) or S.cursor then
+    if #gzList > 0 or S.cursor then
         list = {}
         for i = 1, #lastMarks do list[i] = lastMarks[i] end
-        for _, m in ipairs(gzList or {}) do list[#list + 1] = m end
+        for _, m in ipairs(gzList) do list[#list + 1] = m end
     end
     if S.cursor then
         list[#list + 1] = { key = "cursor", pos = v3(S.cursor.x, S.cursor.y, S.cursor.z), color = BLUE, size = math.max(2, num(get("markSize"), 12)) * 1.3, kind = "dot" }
@@ -1308,9 +1309,9 @@ local function frameTick()
 end
 wake = WK.during(function()
     if not needed() then   -- (the marks go when they are drawn again, empty)
-        lastMarks = {}; MK:set({}); MK:update(creativePC()); V:begin(W.levelKey()); V:finish()
+        lastMarks = {}; MK:set({}); MK:update(creativePC())
         updateHint(creativePC(), true)   -- (its line goes too: Measure's key let go, nothing measured)
-        S.gizmoPanel(nil, false)
+        S.gizmoPanel(nil, false); GZ.hide()
         return false
     end
     frameTick()
@@ -1333,8 +1334,9 @@ do
         panel = nil
     end
     local function open(pc)
-        local w, tree, root = WK.hostWidget(pc)
-        if not w then return end
+        -- (on the mods' layer: hidden while a game menu is open - user 22.11, it stood over Exit To Main Menu)
+        local w, root = R.packages.UIKit.overlay(pc, 50)
+        local tree = w.WidgetTree
         local frame = WK.construct("Border", tree)
         local look = frameLook()
         if look then frame:SetBrush(look.Background); frame:SetBrushColor(look.BrushColor)
@@ -1346,16 +1348,17 @@ do
         slot:SetAutoSize(true); slot:SetPosition({ X = 0, Y = -24 })
         local box = WK.construct("VerticalBox", tree)
         frame:SetContent(box)
-        w:AddToViewport(50)
         panel = { widget = w, frame = frame }
         -- (its heading with an x at the right: puts the gizmo away - no point picked until a dot is clicked; user 11-21)
         local head = Kit.flow(box)
         Kit.fill(R.packages.UIKit.text(head, { text = "Gizmo", heading = true, wrap = false }))
-        Kit.button(head, { label = "×", tooltip = "Put the gizmo away (click a point's dot to bring it back)",
+        Kit.button(head, { label = "×", tooltip = "Put the gizmo away (a click on a point's dot, another selection or another tool brings it back)",
             on_click = function() GZ.dismiss(); touch() end })
         local row = Kit.flow(box)
         Kit.fill((Kit.toggle(row, { label = "Snap", tooltip = "The gizmo moves, turns and sizes by the steps below", value = get("gizmoSnap"), on_change = function(on) set("gizmoSnap", on) end })))
-        Kit.fill((Kit.toggle(row, { label = "Pick point", tooltip = "A click on a grey dot of the box picks that point as the contact point", value = get("gizmoClick"), on_change = function(on) set("gizmoClick", on) end })))
+        -- (what it does, by its name: a click in the level moves the picked point - a dot's click picks a point
+        -- anyway; user 11-20 "Pick point" was turned on for that and then every click moved the gizmo)
+        Kit.fill((Kit.toggle(row, { label = "Click moves", tooltip = "A click anywhere in the level puts the picked point there (a grey dot's click always picks that point)", value = get("gizmoClick"), on_change = function(on) set("gizmoClick", on) end })))
         builder("Gizmo", box, nil, true).numTriple("Steps", { { "step", "Move" }, { "angle", "Turn" }, { "scaleStep", "Size" } }, "%.1f", 1)
     end
     S.gizmoPanel = function(pc, on)
@@ -1431,7 +1434,7 @@ R.on("world_end", function()
     S.measure.a, S.measure.b = nil, nil
     S.point.on, S.point.at = false, nil
     S.snapGoal, S.handles = nil, nil
-    GZ.reset(); PG.reset(); GR.reset()
+    GZ.reset(); PG.reset()   -- (the groups data: made anew as the next level begins, groups.lua)
     lastMarks, stale = {}, true
     MK:set({})
 end)
@@ -1439,15 +1442,18 @@ Core.on_session(function() raise(); state() end)
 -- The selection: whole groups are picked, the window and the explorer show it.
 WK.on_selection(function(pc)
     raise()
+    GZ.back("another selection")
     GR.selected(pc, selection(pc))
     if shown() then refresh() end
 end)
 -- Objects moved, placed, copied or deleted, or a layout loaded (WorldKit tells it once a frame).
 -- (while a brush stroke places objects the explorer waits for the stroke's end: PL.brushTick)
 WK.undo.on_change(function() if shown() then refresh() end end)   -- (the undo button names the step it takes back at once; touch only marked it stale, live VM1 11-20)
+-- Objects that came or went (deleted, a map loaded) may have been selected: the windows follow the selection as
+-- it is now (TODO 323: "Replace 5" stayed after the selection was deleted).
 WK.on_changed(function(_, added)
     touch()
-    if added and #S.brush.stroke == 0 then GR.objectsChanged() end
+    if added and #S.brush.stroke == 0 then GR.objectsChanged(); if shown() then refresh() end end
 end)
 -- The game's Transform panel shows a prop's size divided by its default size but takes what is
 -- typed as the size itself (a cutlass of default 1.2 typed 2 shows 1.67): it shows the size itself,
@@ -1463,22 +1469,20 @@ end)
 
 W.bindKeys({
     tools_panel = function()
-        if W.gameMode() ~= "creative" then log("tools window key ignored: not in Creative"); return end   -- creative only
         window.toggle()
         state()
         log("panel " .. (shown() and "ON" or "OFF"))
     end,
     explorer = function()
-        if W.gameMode() ~= "creative" then log("explorer key ignored: not in Creative"); return end   -- creative only
         log("explorer " .. (GR.toggleExplorer() and "ON" or "OFF"))
     end,
 })
--- G group / U ungroup / Z undo / F go to (creative only; keys set in the game's Key Bindings); hold E: GR.selected
+-- G group / U ungroup / Z undo / F go to (the editor's keys: they work in Creative only, keys set in the game's Key
+-- Bindings); hold E: GR.selected
 local function groupKey(which)
     return function()
-        if W.gameMode() ~= "creative" then log(which .. " key ignored: not in Creative"); return end
         local pc = creativePC()
-        if not pc or playTest() then log(which .. " key ignored: " .. (not pc and "no Creative player" or "a playtest is running")); return end
+        if not pc then log(which .. " key ignored: no Creative player"); return end
         do
             local ok, msg
             if which == "goto" then
@@ -1504,7 +1508,7 @@ end
 local function measureKey(point)
     return function()
         local pc = creativePC()
-        if W.gameMode() ~= "creative" or not pc or playTest() then log("measure key ignored: not in the Creative editor"); return end
+        if not pc then log("measure key ignored: no Creative player"); return end
         WK.takePress("measure")   -- (a click begins after the key)
         if point then local hit = WK.traceMouse(pc); if hit then PL.measurePoint(hit) end end
         touch()

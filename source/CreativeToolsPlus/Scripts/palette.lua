@@ -4,7 +4,9 @@
       it has not unlocked - its picture in grey, dimmed - and a click takes it like any other;
     - "Theme" beside the search: the props of the category shown that are of a theme (music, fireworks,
       food ...) - the game's tabs stay (user 11-20: Common shows the theme's common props only, Secret its
-      secret ones); "All props" shows the category whole again.
+      secret ones); "All props" shows the category whole again;
+    - objects the game took out of the editor (TODO 303) - props the server's prop list lacks, blocks no longer
+      Placable - are offered in their category with a black frame, as Private Cosmetics marks its items.
   From the game's scripts (WB_PropButton, WB_PropCollectionWidgetCreative, WB_GridButton):
     - a button takes a click only when Owned (unlocked by its category, or in the player's collection);
     - a prop not owned of the common category gets a grey copy of its picture (M_Grayscale) at half light,
@@ -66,10 +68,12 @@ local function creative(widget)
 end
 
 -- ---------------------------------------------------------------- every prop placeable, the locked ones dimmed
-local grey   -- the game's grey picture material
-local dimmed = {}   -- a grid button (address) -> the grey picture its prop shows
-local function greyOf(icon)
-    grey = grey or R.valid(StaticFindObject("/Game/Materials/M_Grayscale.M_Grayscale")) or R.valid(LoadAsset("/Game/Materials/M_Grayscale.M_Grayscale"))
+local GREY = "/Game/Materials/M_Grayscale.M_Grayscale"   -- the game's grey picture material
+R.assets({ GREY })
+local dimmed = {}   -- a grid button (address) -> the picture its prop shows in grey
+-- (the grey material is made where it is put on the button: one made earlier and only kept here is nobody's in the
+-- engine and was collected before the button loaded - live host 11-22, "Native object expired")
+local function greyOf(icon, grey)
     local kml = StaticFindObject("/Script/Engine.Default__KismetMaterialLibrary")
     local m = kml:CreateDynamicMaterialInstance(icon, grey, FName("None"), 0)
     m:SetTextureParameterValue(FName("Image"), icon)
@@ -83,14 +87,128 @@ R.post(BUTTON .. "SetIndividualParameters", function(button)
     if button.Owned or not creative(button) or R.valid(button.StructureClass) then return end
     local icon = R.valid(button.PropData[ICON])
     button.Owned = true   -- (a click takes it: WB_PropButton's Clicked asks Owned)
-    if icon then dimmed[grid:GetAddress()] = greyOf(icon) end
+    if icon then dimmed[grid:GetAddress()] = icon end
 end)
 R.post(GRID .. "OnLoaded_92B1F96E414FE43917F01A856389704D", function(grid)
-    local m = dimmed[grid:GetAddress()]
-    local image = m and R.valid(grid.Icon)
+    local icon = R.valid(dimmed[grid:GetAddress()])
+    local image = icon and R.valid(grid.Icon)
     if not image then return end
-    image:SetBrushFromMaterial(m)
+    local grey = R.asset(GREY)   -- (not in memory yet: its own picture, dimmed)
+    if grey then image:SetBrushFromMaterial(greyOf(icon, grey)) end
     image:SetColorAndOpacity({ R = 0.5, G = 0.5, B = 0.5, A = 1 })
+end)
+
+-- ---------------------------------------------------------------- objects taken out of the editor (TODO 303)
+-- The game offers a prop when the server's prop list (ServerStatManager.PropDatas) has it, a block when its class says
+-- Placable. Objects taken out later stay in the game's files, and maps still hold and load them (a map keeps each
+-- object by its asset id): every prop the game can save in a map ("Prop" asset ids) that the server's list lacks -
+-- not one the others are made from - and every block with Placable off. They are offered in their category, with
+-- the black frame Private Cosmetics gives what the game does not offer the player (user 11-22).
+local KSL = "/Script/Engine.Default__KismetSystemLibrary"
+local GAME = "/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C"
+local taken = {}       -- class address -> true: an object taken out of the editor (black frame)
+local takenProps       -- the props the server's list lacks (made again as more of them arrive)
+local listed, found    -- the server's props; the left-out ones loaded so far
+local function assetName(ksl, cls) return ksl:GetPrimaryAssetIdFromClass(cls).PrimaryAssetName:ToString() end
+-- (their classes are asked for without waiting: a blocking load while the game loads a level stopped the game -
+-- "Loading is stuck, flush will never finish", live VM2 11-22 - so they come in as they load, and the palette
+-- shows them from its next build)
+local function leftOutProps()
+    local ksl = StaticFindObject(KSL)
+    if not listed then
+        listed, found = {}, {}
+        local offered = {}
+        R.find(GAME).ServerStatManager.PropDatas:ForEach(function(_, v)
+            local cls = R.valid(v:get()[CLASS])
+            if cls then listed[#listed + 1] = cls; offered[assetName(ksl, cls)] = true end
+        end)
+        local ids = {}
+        ksl:GetPrimaryAssetIdList({ Name = FName("Prop") }, ids)
+        for _, row in ipairs(ids) do
+            local id = row:get()
+            if not offered[id.PrimaryAssetName:ToString()] then
+                local path = R.text(ksl:Conv_SoftClassReferenceToString(ksl:GetSoftClassReferenceFromPrimaryAssetId(id)))
+                R.on_asset(path, function(cls)
+                    if R.valid(cls) then found[#found + 1] = cls; takenProps = nil end
+                end)
+            end
+        end
+    end
+    if takenProps then return takenProps end
+    takenProps = {}
+    -- (a class other props are made from - the folders' bases - is no prop of its own)
+    local all = {}
+    for _, c in ipairs(listed) do all[#all + 1] = c end
+    for _, c in ipairs(found) do all[#all + 1] = c end
+    local names = {}
+    for _, cls in ipairs(found) do
+        local base = false
+        for _, other in ipairs(all) do
+            if other:GetAddress() ~= cls:GetAddress() and other:IsChildOf(cls) then base = true; break end
+        end
+        if not base then takenProps[#takenProps + 1] = cls; taken[cls:GetAddress()] = true; names[#names + 1] = nameOf(cls) end
+    end
+    table.sort(names)
+    if #names > 0 then log("palette: props taken out of the editor (" .. #names .. "): " .. table.concat(names, ", ")) end
+    return takenProps
+end
+-- Adds the classes of the category shown (its theme and search too) to the list the game made; blocks also by their
+-- own category, as the game lists blocks.
+local function offer(w, classes, out, focus, ownCategory)
+    local items, flags = R.values(out:get()), R.values(focus:get())
+    local search = w.SearchBar.TextField:GetText():ToString():lower()
+    local n = 0
+    for _, cls in ipairs(classes) do
+        local category = {}
+        w:IsPropOrStructureInCategory(cls, category)
+        if category.IsInCategory and (not ownCategory or cls:GetCDO().PropCategory == w.SelectedPropCategory)
+            and nameOf(cls):lower():find(search, 1, true) then
+            local result = {}
+            w.TileViewManager:GetPropButtonData(0, true, false, cls, w, {}, result)
+            items[#items + 1] = result.Data; flags[#flags + 1] = false; n = n + 1
+        end
+    end
+    if n == 0 then return end
+    w.CurrentCategoryPropsCount = w.CurrentCategoryPropsCount + n
+    out:set(items); focus:set(flags)
+end
+R.post(PALETTE .. "GetPropTileViewDatas", function(w, out, focus)   -- (its two out arrays, as the game declares them)
+    if creative(w) then offer(w, leftOutProps(), out, focus, false) end
+end)
+R.post(PALETTE .. "GetStructureTileViewDatas", function(w, out, focus)
+    if not creative(w) then return end
+    local blocks = {}
+    for _, cls in ipairs(R.values(w.StructureClasses)) do
+        if R.valid(cls) and cls:GetCDO().Placable == false then
+            blocks[#blocks + 1] = cls
+            if not taken[cls:GetAddress()] then taken[cls:GetAddress()] = true; log("palette: block taken out of the editor: " .. nameOf(cls)) end
+        end
+    end
+    offer(w, blocks, out, focus, true)
+end)
+-- The black frame (as Private Cosmetics marks its items) and the name: a taken-out prop has no entry in the server's
+-- list, where the game takes a prop's name from.
+local BLACK = { R = 0, G = 0, B = 0, A = 1 }
+local function takenOf(button)
+    local cls = R.valid(button.StructureClass)
+    return cls and taken[cls:GetAddress()] and cls
+end
+R.post("/Game/UserInterface/UIElements/MenuTileView/WB_TileViewButton.WB_TileViewButton_C:SetButtonParameters", function(tile)
+    if not tile:IsA(StaticFindObject(BUTTON:sub(1, -2))) then return end
+    local cls = takenOf(tile)
+    local grid = cls and R.valid(tile.GridButton)
+    if not grid then return end
+    grid.IconBorderColor = BLACK
+    grid.IconBorder:SetBrushColor(BLACK)
+    local shimmer = R.valid(grid.ShimmerMaterial)
+    if shimmer then shimmer:SetVectorParameterValue(FName("Color"), BLACK) end
+end)
+R.post(BUTTON .. "GetTooltip", function(button, out)
+    local cls = takenOf(button)
+    local tooltip = cls and R.valid(out:get())
+    if not tooltip then return end
+    tooltip.Name:SetText(FText(nameOf(cls)))
+    tooltip.Description:SetText(FText("Taken out of the editor by the game; maps still hold it"))
 end)
 
 -- ---------------------------------------------------------------- themes

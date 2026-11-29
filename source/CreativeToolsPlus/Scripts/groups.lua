@@ -28,13 +28,20 @@ local function loc(a) local l = a:K2_GetActorLocation(); return { X = l.X, Y = l
 local pathOf = WK.fullName
 
 -- ---------------------------------------------------------------- data
+-- The groups data of one level (or one map loaded into it): made anew as a level begins and as a map's data is
+-- loaded - nowhere else (TODO 323: a fresh level's data was tied to it only at the first selection, which wiped a
+-- group or a curve made before it). level: this data's own mark - an undo step of another level's or map's data
+-- is never put back into it. focus: the row clicked last (a group id or an object's path of THIS data: another
+-- map's "g1" is another group). msg, warn: the Explorer's status line - of this data too (live VM2 23.11: "grouped 5
+-- item(s)" stayed on the next map).
 local G
-local function reset(level)
-    G = { level = level, path = nil, file = nil, groups = {}, objs = {}, byActor = {}, actorOf = {},
+local function reset()
+    G = { level = {}, groups = {}, objs = {}, byActor = {}, actorOf = {},
         nextG = 1, nextO = 1, prevSel = {}, single = G and G.single or false }
 end
-reset(nil)
-local snapshot, later   -- (defined further down)
+reset()
+local snapshot, later, showMsg   -- (defined further down)
+C.R.on('world_begin', function() reset(); showMsg() end)
 
 local function ser(v, ind)
     ind = ind or ""
@@ -125,14 +132,17 @@ local function keyOf(a, create)
     bind(G, k, p)
     return k
 end
+-- (a deleted object is gone at once, though the engine still finds it a while - WorldKit's gone)
 local function actorOf(k)
     local a = WK.resolve(G.actorOf[k])
+    if a and WK.gone(a) then return nil end
     if a then G.seen = G.seen or {}; G.seen[k] = true end
     return a
 end
 
--- An object undo placed again under a new name stays the same member: its key follows the name, now
--- and in the groups an undo brings back (deleting a member keeps the groups in the step first).
+-- An object that is another one now (WorldKit's on_renamed: undo placed it again under a new name, Replace put a new
+-- one in its place) stays the same member: its key follows the name, now and in the groups an undo brings back
+-- (deleting a member keeps the groups in the step first).
 local renamed = {}
 local function follow(g, old, new)
     local k = g.byActor[old]
@@ -143,7 +153,8 @@ C.R.on('world_end', function() renamed = {}; cached = nil end)
 WK.on_deleting(function(list)
     for _, a in ipairs(list) do if G.byActor[pathOf(a) or ""] then C.undoGroups(snapshot); return end end
 end)
--- Bring the stored objects up to date: current positions; deleted objects and empty groups drop out.
+-- Bring the stored objects up to date: each one's object as it is now (its type and place - a Replace's new object
+-- is another type); deleted objects and empty groups drop out.
 local function tidy()
     later()
     -- current positions of everything we know (objects that were deleted in the game drop out)
@@ -152,7 +163,7 @@ local function tidy()
         local a = actorOf(k)
         if a then
             local l = loc(a)
-            objs[k] = { cls = o.cls, x = l.X, y = l.Y, z = l.Z, name = o.name, parent = o.parent }
+            objs[k] = { cls = clsName(a), x = l.X, y = l.Y, z = l.Z, name = o.name, parent = o.parent }
         elseif not (G.seen and G.seen[k]) then
             -- never found in this session (not loaded yet, or not found again by type + place): keep it, so a
             -- slow load or a missed match never wipes groups / curve models. Only objects that WERE here and
@@ -179,8 +190,12 @@ local function record()
 end
 local resolveAll
 local function loadRecord(data, mapName)
-    reset(W.levelKey())
+    reset()
+    -- (a loaded map's objects are all new: the list found before it is the last map's - WorldKit tells their change
+    -- a frame later; live VM2 23.11: with the Explorer open, a map loaded again showed its group "(0)")
+    cached = nil
     G.mapName = mapName
+    showMsg()
     if type(data) == "table" then
         G.groups = type(data.groups) == "table" and data.groups or {}
         G.objs = type(data.objs) == "table" and data.objs or {}
@@ -189,6 +204,7 @@ local function loadRecord(data, mapName)
         G.curves = type(data.curves) == "table" and data.curves or nil
     end
     resolveAll()
+    later()
 end
 -- find the actors of stored objects again (class + position)
 resolveAll = function()
@@ -289,7 +305,7 @@ end
 
 -- Ctrl+G: everything selected (whole groups of the selected objects) into one new group
 local function groupSelection(pc)
-    if not WK.isHost(pc) then return false, "only the host can group" end
+    if not C.Core.owns() then return false, "only the host can group" end
     local sel = WK.selection(pc)
     local items, seen = {}, {}
     for _, a in ipairs(sel) do
@@ -340,7 +356,6 @@ end
 -- held - one answer for both (audit 11-20: a frame ignored the key).
 local function singlePieces() return G.single or W.keyHeld("single_pick") end
 local function selected(pc, sel)
-    if W.levelKey() ~= G.level then reset(W.levelKey()) end
     later()
     local now = {}
     for _, a in ipairs(sel) do now[tostring(addrOf(a))] = a end
@@ -425,31 +440,23 @@ end
 local function boxText(tb) return tb:GetText():ToString() end
 
 -- object pictures: the game's own icon textures (PropIcons/<class> for props, PlacableActorIcons/<class> for
--- blocks, lights ...), shown in a plain Image - no game widgets are created
-local iconCache = {}
-local function iconTexture(cname)
-    local t = iconCache[cname]
-    if t ~= nil then return t or nil end
-    iconCache[cname] = false
-    for _, dir in ipairs({ "PropIcons", "PlacableActorIcons" }) do
-        local path = "/Game/UserInterface/PropCollection/" .. dir .. "/" .. cname .. "." .. cname
-        if C.R.valid(C.R.native.load_asset(path)) then iconCache[cname] = path; return path end
-    end
-    return nil
-end
+-- blocks, lights ...), shown in a plain Image - no game widgets are created. Asked for as a row shows one, never
+-- waited for (R.on_asset): the picture is put when its texture is in; the folder without it has none (no picture).
 local ICON = 44
--- An object's picture (the game's icon) in parent, size px square (empty when there is none).
+local ICON_DIRS = { "PropIcons", "PlacableActorIcons" }
+-- An object's picture (the game's icon) in parent, size px square (empty until it is in, or when there is none).
 local function picture(parent, cname, size)
     local tree = parent:GetOuter()
     local box = WK.construct("SizeBox", tree)
     box:SetWidthOverride(size or ICON); box:SetHeightOverride(size or ICON)
     parent:AddChild(box)
-    local path = iconTexture(cname)
-    local tex = path and StaticFindObject(path)
-    if valid(tex) then
-        local img = WK.construct("Image", tree)
-        img:SetBrushFromTexture(tex, false)
-        box:SetContent(img)
+    for _, dir in ipairs(ICON_DIRS) do
+        C.R.on_asset("/Game/UserInterface/PropCollection/" .. dir .. "/" .. cname .. "." .. cname, function(tex)
+            if not (tex and valid(box)) then return end
+            local img = WK.construct("Image", tree)
+            img:SetBrushFromTexture(tex, false)
+            box:SetContent(img)
+        end)
     end
     return box
 end
@@ -507,7 +514,7 @@ local function readBool(a, prop)
 end
 -- the group to export: the clicked group row, else the top group of the selection
 local function exportRoot(pc)
-    if E.focus and E.focus.kind == "g" and G.groups[E.focus.id] then return E.focus.id end
+    if G.focus and G.focus.kind == "g" and G.groups[G.focus.id] then return G.focus.id end
     for _, a in ipairs(WK.selection(pc)) do local g = groupOfActor(a); if g then return rootOf(g) end end
 end
 local function exportGroup(pc)
@@ -568,7 +575,7 @@ local function importGroup(pc, name)
     return C.R.finally(importGroup1, WK.undo.finish, pc, name)
 end
 importGroup1 = function(pc, name)
-    if not WK.isHost(pc) then return false, "only the host can place objects" end
+    if not C.Core.owns() then return false, "only the host can place objects" end
     C.undoGroups(snapshot)
     local text = W.readFile(LIB .. safeName(name) .. ".txt")
     if not text then return false, "no file " .. LIB .. safeName(name) .. ".txt" end
@@ -605,13 +612,19 @@ importGroup1 = function(pc, name)
 
 end
 
-local function emsg(s, warnColor)
-    E.msg, E.warn = s, warnColor
+-- The status line shows the last message of this level's or map's data (a window built again shows it again; only a
+-- new message is logged - TODO 321: each opening logged the one shown, a blank line when there was none).
+showMsg = function()
+    local s, warnColor = G.msg or "", G.warn
     if E.status and valid(E.status) then
         E.status:SetText(FText(s))
         E.status:SetVisibility(s == "" and 1 or 0)   -- (no message: no line)
         E.status:SetColorAndOpacity({ SpecifiedColor = { R = warnColor and 1 or 0.7, G = warnColor and 0.65 or 0.95, B = warnColor and 0.45 or 0.7, A = 1 }, ColorUseRule = 0 })
     end
+end
+local function emsg(s, warnColor)
+    G.msg, G.warn = s, warnColor
+    showMsg()
     log(s)
 end
 
@@ -679,17 +692,23 @@ local function clickRow(list, i)
         pc:DeselectMultipleActors(acts)
     else selectOnly(pc, acts, true) end
 end
--- The name of the row clicked last (the rename field shows it).
+-- The object of the row clicked last, while it is in the level (deleted: gone at once, WorldKit's gone).
+local function focusObject()
+    local a = G.focus and G.focus.kind == "o" and WK.resolve(G.focus.path)
+    if a and not WK.gone(a) then return a end
+end
+-- The name of the row clicked last (the rename field shows it; "" once its group or object is gone).
 local function focusName()
-    if E.focus and E.focus.kind == "g" and G.groups[E.focus.id] then return groupName(E.focus.id) end
-    local a = E.focus and E.focus.kind == "o" and WK.resolve(E.focus.path)
+    if G.focus and G.focus.kind == "g" and G.groups[G.focus.id] then return groupName(G.focus.id) end
+    local a = focusObject()
     return a and displayName(a) or ""
 end
--- A row clicked: the selection follows (the rows light again a frame later, none is built again).
+-- A row clicked: the selection follows (the rows light again a frame later, none is built again), and the
+-- rename field shows the row's name (later).
 local function clicked(list, i, focus)
-    E.focus = focus
+    G.focus = focus
+    E.named = nil
     clickRow(list, i)
-    if E.setRename then E.setRename(focusName()) end
     later()
 end
 -- Each row's light from the selection: {set(on), members() or path}.
@@ -795,14 +814,14 @@ local function deleteGroup(pc)
     tidy()
     WK.undo.finish()
     emsg("deleted the group (" .. #members .. " objects) - Undo " .. W.K("undo") .. " brings it back")
-    E.focus = nil
+    G.focus = nil
 end
 local function rename()
     local n = boxText(E.rename)
     if n == "" then return emsg("type a name first", true) end
-    if E.focus and E.focus.kind == "g" and G.groups[E.focus.id] then G.groups[E.focus.id].name = n; tidy(); emsg("renamed")
-    elseif E.focus and E.focus.kind == "o" then
-        local a = WK.resolve(E.focus.path)
+    if G.focus and G.focus.kind == "g" and G.groups[G.focus.id] then G.groups[G.focus.id].name = n; tidy(); emsg("renamed")
+    elseif G.focus and G.focus.kind == "o" then
+        local a = focusObject()
         local k = a and keyOf(a, true)
         if not k then return emsg("this object cannot be renamed", true) end
         G.objs[k].name = n; tidy(); emsg("renamed")
@@ -829,7 +848,8 @@ local function head(box)
     Kit.fill((Kit.button(r2, { label = "Select all", on_click = function() selectOnly(pcNow(), liveObjects(), false); later() end })))
     Kit.fill((Kit.button(r2, { label = "Delete group", on_click = function() deleteGroup(pcNow()) end })))
     local r3 = Kit.flow(box)
-    E.rename, E.setRename = W.input(r3, { value = focusName(), hint = "new name" })
+    E.named = focusName()
+    E.rename, E.setRename = W.input(r3, { value = E.named, hint = "new name" })
     Kit.fill(E.rename:GetParent())
     Kit.button(r3, { label = "Rename", on_click = rename })
     -- The library of groups saved to files: export the selected group, place a saved one (folded).
@@ -869,7 +889,7 @@ local function head(box)
     E.status = Kit.fill(Kit.text(foot, { text = "" }))
     window.help(W.K("explorer") .. " hides this. Click a row = select it; " .. W.K("list_add") .. "+click adds or removes it; " .. W.K("list_range") .. "+click selects the rows between. Hold " .. W.K("frame_select") .. " and drag in the level: everything in the frame is selected (" .. W.K("frame_add") .. " held too: added to it). Hold " .. W.K("single_pick")
         .. " (or switch Single pieces on): a click in the level picks one object of a group. " .. W.K("go_to") .. " goes to the selection. Library: groups saved to files (groups\\library), placed on any map.")
-    emsg(E.msg or "", E.warn)
+    showMsg()
 end
 -- The list: the window's scrolling body.
 local function build(box)
@@ -902,19 +922,18 @@ local function mouse(pc) local m = WK.libs().layout:GetMousePositionOnViewport(p
 local function frameBounds(f, at)
     return math.min(f.from.X, at.X), math.min(f.from.Y, at.Y), math.max(f.from.X, at.X), math.max(f.from.Y, at.Y)
 end
--- The frame: a faint fill and its four edges (canvas slots of a widget over the screen).
+-- The frame: a faint fill and its four edges (canvas slots of a widget on the mods' layer, UIKit's U.overlay: under
+-- the tool windows, hidden while a game menu is open - review 23.11, it went straight onto the screen).
 local function drawFrame(pc, at)
     if not frame.widget then
-        local w, tree, root = WK.hostWidget(pc)
-        if not w then return end
+        local w, root = C.R.packages.UIKit.overlay(pc, 90)
         frame.parts = {}
         for i = 1, 5 do
-            local part = WK.construct("Border", tree)
+            local part = WK.construct("Border", w.WidgetTree)
             part:SetBrushColor(i == 1 and { R = .66, G = .47, B = 1, A = .15 } or { R = .66, G = .47, B = 1, A = .95 })
             frame.parts[i] = root:AddChildToCanvas(part)
         end
         w:SetVisibility(3)   -- (seen, never in the way of the mouse)
-        w:AddToViewport(90)
         frame.widget = w
     end
     local l, t, r, b = frameBounds(frame, at)
@@ -1026,7 +1045,9 @@ C.R.native.on_input(function(code)
 end)
 
 -- A frame after the list, the groups or the selection changed (changes in one frame: one update):
--- the keyed list keeps the rows that stay, each changing itself, and builds only new ones.
+-- the keyed list keeps the rows that stay, each changing itself, and builds only new ones; the rename field
+-- follows the row clicked last when its name changed - renamed, its group or object gone, another map's data
+-- (TODO 323: it kept "copies 1" after that group was deleted), never over a name being typed otherwise.
 local waiting = false
 later = function()
     if waiting or not window.shown() then return end
@@ -1036,25 +1057,26 @@ later = function()
         if not (window.shown() and E.rowsHolder and valid(E.rowsHolder)) then return end
         local pc = pcNow()
         buildRows(pc, WK.selection(pc), rows())
+        local name = focusName()
+        if E.setRename and name ~= E.named then E.named = name; E.setRename(name) end
     end)
 end
 
 return {
     selected = selected, picture = picture, name = displayName, pretty = prettyClass,
-    -- objects were placed or deleted: the explorer's list is found again
-    objectsChanged = function() cached = nil; later() end,
+    -- objects were placed or deleted: the explorer's list is found again, and the groups lose the deleted ones (a
+    -- group left empty goes - TODO 321: one stayed, "(0)")
+    objectsChanged = function() cached = nil; tidy() end,
     toggleExplorer = function() window.toggle(); if window.shown() then resolveAll() end; return window.shown() end,
     goTo = function(pc, list) goTo(pc, list) end,
     restore = restore, groupActors = groupActors,
     select = function(pc, list) selectOnly(pc, list, false) end,
     keyFor = function(a) return keyOf(a, true) end, actorFor = function(k) return actorOf(k) end,
     saveCurves = function(d) G.curves = d; tidy() end, loadCurves = function() return G.curves end,
-    mapId = function() return tostring(G.level) end,
     record = record, load = loadRecord,
     explorerOn = function() return window.shown() end,
     message = function(s, bad) emsg(s, bad) end,
     group = function(pc) return groupSelection(pc) end,
     ungroup = function(pc) return ungroupSelection(pc) end,
-    reset = function() reset(nil) end,
 }
 end

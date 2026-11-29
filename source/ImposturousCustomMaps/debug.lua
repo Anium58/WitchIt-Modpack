@@ -11,9 +11,9 @@ local function log(msg) R.log("ImposturousDebug","%s",tostring(msg)) end
 local function valid(o) return R.valid(o)~=nil end
 local hooks=C.scoped(function(s) return s.mode==P.D.ID end)
 local MODES={[0]="Off","Test: 0 witches (everyone gets tasks)","Test: 1 witch"}
-local T={mode=0,minPlayers=1,noWin=false,noCooldowns=false,on=false}
+local T={mode=0,minPlayers=1,noWin=false,noCooldowns=false,on=false,said=nil}   -- said: what the last sabotage button did
 local window   -- (the test window, made below)
-local function imposturous() return C.session().mode==P.D.ID and C.rules.get(P.PKG,'debug')==true end
+local function imposturous() return C.session().mode==P.D.ID and R.packages.RulesKit.get(P.PKG,'debug')==true end
 
 -- Status line at the top of the host's Imposturous match: the test settings that are on, or the
 -- key of the test panel.
@@ -74,13 +74,19 @@ for _,path in ipairs({GM..":HandleStartMatch",GS..":FinishMeetingSequence",PS.."
     hooks.post(path,function() if T.noCooldowns and C.session().role=="host" then zeroCooldowns() end end)
 end
 
--- Sabotages (host).
+-- Sabotages (host). What a button did is said under the buttons (Anium 22.11: "Fog storm" showed nothing and
+-- nobody could tell why): none on this map, or started - the fog only for hunters while the round runs
+-- (B_SabotageStorm's tick: not for the witch, only while B_ImpostorGameState.IsTickingCooldowns).
+local refresh
+local SEEN={B_SabotageStorm=" - only hunters see the fog, and only while the round runs"}
 local function trigger(class,label)
     local n=0
     for _,a in ipairs(R.find_all(IMP.."Sabotage/SabotageActors/"..class.."."..class.."_C")) do
         if a:HasAuthority() then a.Cooldown=0.0;a:Sabotage();n=n+1 end
     end
-    log(label..": started "..n)
+    T.said=n==0 and label..": none on this map" or label..": started"..(SEEN[class] or "")
+    log(T.said)
+    refresh()
 end
 local function stopAll()
     for _,a in ipairs(R.find_all(IMP.."Sabotage/SabotageActors/B_SabotageActor.B_SabotageActor_C")) do if a:HasAuthority() then a:Stop() end end
@@ -102,7 +108,7 @@ local function logPosition()
 end
 
 -- The window (Imposturous matches): test mode, no win, sabotages, cooldowns, the log.
-local function refresh() R.next_frame(function() if window.shown() then window.refresh() end end) end
+function refresh() R.next_frame(function() if window.shown() then window.refresh() end end) end
 local function build(box)
     local mode=Kit.section(box,{label="Test mode"})
     Kit.segments(mode,{options={{label="Off",value=0},{label="0 witches",value=1},{label="1 witch",value=2}},value=T.mode,
@@ -116,10 +122,11 @@ local function build(box)
     Kit.toggle(mode,{label="No win (round never ends)",value=T.noWin,on_change=function(on) T.noWin=on;showStatus() end})
     local sab=Kit.section(box,{label="Sabotages"})
     local r=Kit.flow(sab)
-    for _,s in ipairs({{"Fog storm","B_SabotageStorm","fog storm"},{"Bomb","B_SabotageBomb","bomb"},{"Portal","B_SabotagePortal","portal"},{"Doors","B_SabotageDoor","doors"}}) do
-        Kit.fill((Kit.button(r,{label=s[1],on_click=function() trigger(s[2],s[3]) end})))
+    for _,s in ipairs({{"Fog storm","B_SabotageStorm"},{"Bomb","B_SabotageBomb"},{"Portal","B_SabotagePortal"},{"Doors","B_SabotageDoor"}}) do
+        Kit.fill((Kit.button(r,{label=s[1],on_click=function() trigger(s[2],s[1]) end})))
     end
     Kit.button(sab,{label="Stop all",on_click=stopAll})
+    if T.said then Kit.text(sab,{text=T.said,note=true}) end
     local cool=Kit.section(box,{label="Cooldowns"})
     local c=Kit.flow(cool)
     Kit.fill((Kit.button(c,{label="All cooldowns to 0",on_click=zeroCooldowns})))
@@ -132,12 +139,11 @@ end
 -- (a corner button "Test" opens and closes it too, user 11-20)
 window=Kit.window{id="WitchItUI test",title="Imposturous test",icon="Test",tint={R=.056,G=.036,B=.02},width=580,scale=.56,
     available=imposturous,build=build}
-C.rules.on_change(function(pkg,key)
+R.packages.RulesKit.on_change(function(pkg,key)
     if pkg==P.PKG and key=='debug' then
         if not imposturous() and window.shown() then window.close() end
         showStatus()
     end
 end)
-R.key("anium.test_panel","0",function() if imposturous() then window.toggle() end end,
-    {label="Test panel",context="Imposturous match (host)"})
+R.key("anium.test_panel","0",function() window.toggle() end,{label="Test panel",places={P.D.ID}})
 end
