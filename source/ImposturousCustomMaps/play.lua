@@ -14,7 +14,9 @@ return function(R,D,match)
     function P.plan(play,n)
         local count=(n.width+1)*(n.length+1)
         local spots,can={},{}
-        if play.spots=='all' then
+        if play.at=='field' then
+            -- (single target sits at the field's own station, e.g. the anvil, not on its tiles)
+        elseif play.spots=='all' then
             for i=0,count-1 do spots[#spots+1]=i end
         else
             local k=math.min(count,n.amount*n.pool)
@@ -27,7 +29,8 @@ return function(R,D,match)
         local out,objects,rate,dummies=({}),0,0,0
         for i=0,count-1 do
             local row={w=i//(n.length+1),l=i%(n.length+1),tile=n.tiles,target=targets[i],extra=can[i] and play.extra or nil}
-            if play.others then
+            if play.at=='field' then
+            elseif play.others then
                 if not row.target then row.dummy=play.others end
             elseif (play.dummies=='every' or not can[i]) and not (row.target==1 and play.first and play.first.alone) then
                 rate=rate+n.chance
@@ -118,6 +121,21 @@ return function(R,D,match)
                 if row.target then
                     put(play.target,p,row.target==1 and play.first and play.first.props,play.quiet,made)
                 end
+            end
+            if play.at=='field' then
+                local loc=field:K2_GetActorLocation()
+                local pos={X=loc.X,Y=loc.Y,Z=loc.Z}
+                local sm=StaticFindObject and StaticFindObject('/Script/Engine.StaticMeshComponent')
+                if sm and field.K2_GetComponentsByClass then
+                    for _,c in ipairs(R.values and R.values(field:K2_GetComponentsByClass(sm)) or {}) do
+                        if R.valid(c) and c:IsVisible() and c.StaticMesh and c.StaticMesh:IsValid() then
+                            local cl=c:K2_GetComponentLocation()
+                            pos={X=cl.X,Y=cl.Y,Z=loc.Z}
+                            break
+                        end
+                    end
+                end
+                put(play.target,pos,play.first and play.first.props,play.quiet,made)
             end
         end)
     end

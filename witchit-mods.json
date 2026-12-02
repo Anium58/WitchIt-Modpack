@@ -50,6 +50,19 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202611300110"
      },
      "sha256": "780e734214fdde5341f0d523296cae3e28192e1f9b7c23115933a7e4be9c5cc9"
+    },
+    "1.2.1-nightly.202612020416": {
+     "folders": [
+      "CreativeToolsPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612020416",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612020416",
+      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612020416",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612020416"
+     },
+     "sha256": "d61abdd2b9365d48ea21d7645ce1c2b8a4e3bf05f4d799fdf1d8dd53e13761f6"
     }
    }
   },
@@ -105,6 +118,20 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202611300110"
      },
      "sha256": "29ad887cf88179ae6782597a97523bed912f5a1d5de1450e3bfcd045c4d8a62f"
+    },
+    "0.41.1-nightly.202612020416": {
+     "folders": [
+      "ImposturousCustomMaps"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612020416",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612020416",
+      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612020416",
+      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612020416",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612020416"
+     },
+     "sha256": "2d60ea3ab74d6506c10054dd0a483e958e45673bb6dd3a1f521db6017fd95410"
     }
    }
   },
@@ -144,6 +171,15 @@
      ],
      "needs": {
       "monroth/WitchIt-Core:core": "0.5.1-nightly.202611300110"
+     },
+     "sha256": "aa5d5065373a7fa08268a02eb119788142bf566cb1853df17412b52c1d8387dc"
+    },
+    "0.11.1-nightly.202612020416": {
+     "folders": [
+      "CreativeSwitches"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416"
      },
      "sha256": "aa5d5065373a7fa08268a02eb119788142bf566cb1853df17412b52c1d8387dc"
     }

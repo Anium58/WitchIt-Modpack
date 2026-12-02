@@ -24,12 +24,13 @@ local session={mode=D.ID,role='host',gs=gs}
 local R={log=function() end,valid=function(v) return v end,on=function() end,find_all=function() return {} end,find=function() end,
     on_asset = function() return function() end end, native={}}
 local hooks={post=function() end,pre=function() end,on=function(event,fn) events[event]=fn end}
-local C={scoped=function() return hooks end,session=function() return session end,starts=function() return {} end,
+local C={scoped=function() return hooks end,session=function() return session end,owns=function() return session.role~='client' end,starts=function() return {} end,
     on_session=function(fn) watches.session=fn end,
     net={publish=function(topic,value) published[topic]=value end,watch=function(topic,fn) watches[topic]=fn end}}
 local B={build=function() return {},{},{runes=5} end}
 dofile('candidate/anium/ImposturousCustomMaps/match.lua')(R,C,D,B)
-events.layout_loaded({host=true})
+-- (real runtime.lua event shape: NO info.host field - host authority comes from C.owns())
+events.layout_loaded({world=world,layout_id='x.pl'})
 assert(writes==0,'The host leaves its marker blocks\' hiding and collision to Map Markers')
 assert(blocks[1].bAlwaysRelevant==true and blocks[2].bAlwaysRelevant==true,'The host keeps its marker blocks relevant for late joiners')
 assert(#published['imp.markers']==2,'The markers go to the guests')

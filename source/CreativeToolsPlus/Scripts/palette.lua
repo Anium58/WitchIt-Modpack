@@ -110,6 +110,14 @@ local taken = {}       -- class address -> true: an object taken out of the edit
 local takenProps       -- the props the server's list lacks (made again as more of them arrive)
 local listed, found    -- the server's props; the left-out ones loaded so far
 local function assetName(ksl, cls) return ksl:GetPrimaryAssetIdFromClass(cls).PrimaryAssetName:ToString() end
+-- A class other objects inherit from is a Blueprint base, not a placeable block or prop of its own.
+local function isBase(cls, all)
+    local addr = cls:GetAddress()
+    for _, other in ipairs(all) do
+        if other:GetAddress() ~= addr and other:IsChildOf(cls) then return true end
+    end
+    return false
+end
 -- (their classes are asked for without waiting: a blocking load while the game loads a level stopped the game -
 -- "Loading is stuck, flush will never finish", live VM2 11-22 - so they come in as they load, and the palette
 -- shows them from its next build)
@@ -142,11 +150,7 @@ local function leftOutProps()
     for _, c in ipairs(found) do all[#all + 1] = c end
     local names = {}
     for _, cls in ipairs(found) do
-        local base = false
-        for _, other in ipairs(all) do
-            if other:GetAddress() ~= cls:GetAddress() and other:IsChildOf(cls) then base = true; break end
-        end
-        if not base then takenProps[#takenProps + 1] = cls; taken[cls:GetAddress()] = true; names[#names + 1] = nameOf(cls) end
+        if not isBase(cls, all) then takenProps[#takenProps + 1] = cls; taken[cls:GetAddress()] = true; names[#names + 1] = nameOf(cls) end
     end
     table.sort(names)
     if #names > 0 then log("palette: props taken out of the editor (" .. #names .. "): " .. table.concat(names, ", ")) end
@@ -177,9 +181,12 @@ R.post(PALETTE .. "GetPropTileViewDatas", function(w, out, focus)   -- (its two 
 end)
 R.post(PALETTE .. "GetStructureTileViewDatas", function(w, out, focus)
     if not creative(w) then return end
-    local blocks = {}
+    local all, blocks = {}, {}
     for _, cls in ipairs(R.values(w.StructureClasses)) do
-        if R.valid(cls) and cls:GetCDO().Placable == false then
+        if R.valid(cls) then all[#all + 1] = cls end
+    end
+    for _, cls in ipairs(all) do
+        if cls:GetCDO().Placable == false and not isBase(cls, all) then
             blocks[#blocks + 1] = cls
             if not taken[cls:GetAddress()] then taken[cls:GetAddress()] = true; log("palette: block taken out of the editor: " .. nameOf(cls)) end
         end

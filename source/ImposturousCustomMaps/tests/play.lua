@@ -50,11 +50,11 @@ assert(targets==5 and dummies==36-10,'garlic: 5 targets, a dummy on each of the 
 rows=P.plan(D.TASKS[17].play,{width=8,length=8,amount=3,pool=4,chance=.2,tiles=false})
 dummies=0;for _,r in ipairs(rows) do dummies=dummies+(r.dummy and 1 or 0) end
 assert(dummies==math.floor((81-12)*.2+1e-9),'voodoo: a fifth of the free tiles get a dummy: '..dummies)
--- Anvil: every tile can hold a target, no dummies, a stand on each tile.
+-- Anvil: 3 tile stands (crates), 0 tile targets (the single hammer stands above the anvil itself, not on the crates).
 rows=P.plan(D.TASKS[12].play,{width=0,length=2,amount=3,pool=1,chance=1,tiles=true})
 targets,dummies=0,0
 for _,r in ipairs(rows) do targets=targets+(r.target and 1 or 0);dummies=dummies+(r.dummy and 1 or 0);assert(r.tile) end
-assert(#rows==3 and targets==3 and dummies==0,'anvil: 3 stands, 3 targets')
+assert(#rows==3 and targets==0 and dummies==0,'anvil: 3 crates, 0 crate hammers (single hammer is at the anvil)')
 -- Shooting range (B_ShootingRangeTask.SpawnTargets): a stand on each tile, 2 targets, the task's dummy board on each other one.
 rows=P.plan(D.TASKS[3].play,{width=1,length=5,amount=2,pool=1,chance=0,tiles=true})
 targets,dummies=0,0

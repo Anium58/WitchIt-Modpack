@@ -93,6 +93,11 @@ end
 local function line(P, row)
     local L = PG.line
     local c, ci, n = L.now()
+    -- (the curve's two shape modes always in sight, as in Anium's original Curve tool: Catmull-Rom through all points, or Bezier)
+    local shapeChoice = Kit.choice(row, { options = {
+        { label = "Through points", value = "Through points", tooltip = "Smooth curve passing through every point" },
+        { label = "Bezier", value = "Smooth", tooltip = "Bezier curve: first and last point on the curve, middle points pull it" } },
+        value = get("curveShape") == "Smooth" and "Smooth" or "Through points", on_change = P.wrap(function(v) set("curveShape", v) end) })
     if #c.pts > 0 or n > 1 then
         local list = {}
         for i = 1, n do list[i] = { label = "Line " .. i .. "/" .. n, value = i } end
@@ -100,7 +105,7 @@ local function line(P, row)
         Kit.choice(row, { options = list, value = ci, on_change = P.wrap(function(v)
             if v == "new" then L.newLine() elseif v == "delete" then L.deleteLine() else L.chooseLine(v) end
             rebuild()
-        end) })
+        end) }).Slot:SetPadding({ Left = 4, Top = 0, Right = 0, Bottom = 0 })
     end
     local tab = tabs5(P, "Line", { "Points", "Copies" })
     if tab == "Points" then
@@ -110,9 +115,9 @@ local function line(P, row)
             for i = 1, #c.pts do pts[i] = { label = "Point " .. i .. "/" .. #c.pts, value = i } end
             Kit.choice(r, { options = pts, value = math.max(1, math.min(c.cur, #c.pts)), on_change = P.wrap(function(v) L.pick(v); rebuild() end) })
         else Kit.text(r, { text = "Points: the selection  ", wrap = false }).Slot:SetVerticalAlignment(2) end
-        -- (each a short name; what it does in its tooltip - user 11-20: names of two words at most)
-        local actions = { { "Attach", function() L.add(sel_now(), true); rebuild() end, "Add the selected objects as points that follow them" },
-            { "Add", function() L.add(sel_now(), false); rebuild() end, "Add points where the selected objects are; they stay put" },
+        -- (clear names matching Anium's original "+ selected (linked)" / "+ selected (fixed)")
+        local actions = { { "+ Linked", function() L.add(sel_now(), true); rebuild() end, "Add the selected objects as points that follow them when moved" },
+            { "+ Fixed", function() L.add(sel_now(), false); rebuild() end, "Add fixed points where the selected objects are" },
             { L.clicking() and "Stop" or "Click", function() L.setClicking(not L.clicking()); rebuild() end, "Add points by clicking in the level" } }
         if #c.pts > 0 then
             for _, e in ipairs({ { "Link", function() L.link(sel_now()) end, "This point follows the selected object" },
@@ -138,11 +143,8 @@ local function line(P, row)
         end
     else
         local r = Kit.flow(P.box())
-        -- (the line's kind in sight, user 11-20: through every point, or a Bezier curve the middle points pull)
-        Kit.choice(r, { options = { { label = "Linear", value = "Through points" }, { label = "Bezier", value = "Smooth" } },
-            value = get("curveShape") == "Smooth" and "Smooth" or "Through points", on_change = P.wrap(function(v) set("curveShape", v) end) })
         Kit.choice(r, { options = { { label = "Follow", value = "line" }, { label = "Keep", value = "model" },
-            { label = "Aim", value = "objects" } }, value = get("curveTurn"), on_change = P.wrap(function(v) set("curveTurn", v) end) }).Slot:SetPadding({ Left = 4, Top = 0, Right = 0, Bottom = 0 })
+            { label = "Aim", value = "objects" } }, value = get("curveTurn"), on_change = P.wrap(function(v) set("curveTurn", v) end) })
         views().live[#views().live + 1] = T5.options(r, P.box(), {
             { "Group", function() return get("copiesGroup") == true end, P.wrap(function(on) set("copiesGroup", on) end) } })
         T5.grid(P.box(), { cell(P, "curveCount", "Copies", nil, 1, 0, 1), cell(P, "curveSpace", "Every", "m", 0.25, 2, 0),

@@ -87,14 +87,20 @@ local s1, f1 = list()
 hooks[PALETTE .. 'GetPropTileViewDatas'](palette(0, 'dru'), s1, f1)
 assert(#s1:get() == 1 and s1:get()[1].StructureClass == drum, 'by the search')
 
--- Blocks: only those with Placable off, and of the category shown.
+-- Blocks: only leaf classes with Placable off (not abstract bases other blocks inherit from), and of the category shown.
+local utilityBase = class('BP_BaseUtilityPlaceable_C', {placable = false, category = 5})
+local doorBase = class('BP_UtilityDoor_C', {parent = utilityBase, placable = false, category = 5})
 local wall = class('BP_OldWall_C', {placable = false, category = 6})
 local sign = class('BP_Sign_C', {placable = true, category = 6})
-local gate = class('BP_OldGate_C', {placable = false, category = 5})
-local wb = palette(6); wb.StructureClasses = {wall, sign, gate}
+local gate = class('BP_SaloonDoors_C', {parent = doorBase, placable = false, category = 5})
+local wb = palette(6); wb.StructureClasses = {utilityBase, doorBase, wall, sign, gate}
 local bo, bf = list()
 hooks[PALETTE .. 'GetStructureTileViewDatas'](wb, bo, bf)
 assert(#bo:get() == 1 and bo:get()[1].StructureClass == wall, 'a block no longer Placable, in its own category')
+local wu = palette(5); wu.StructureClasses = {utilityBase, doorBase, wall, sign, gate}
+local uo, uf = list()
+hooks[PALETTE .. 'GetStructureTileViewDatas'](wu, uo, uf)
+assert(#uo:get() == 1 and uo:get()[1].StructureClass == gate, 'utility keeps leaf SaloonDoors and drops abstract bases')
 
 -- The black frame on a taken-out object's button, not on another; its name in the tooltip.
 local function button(cls)

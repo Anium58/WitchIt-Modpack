@@ -589,18 +589,23 @@ local function drawPage(main, tool, ctx, pc, sel, lights)
     inCtx(ctx, function()
         local line = Kit.flow(main)
         line.Slot:SetPadding({ Left = 0, Top = 0, Right = 0, Bottom = 8 })
-        -- (the tool's main action goes in the top line, as in the prototype)
+        -- (the tool's main action goes in the top line; the sample name fills remaining space and wraps so
+        -- long prop names never push Sample / Create / Undo off the right edge of the window)
         if SAMPLED[pageOf(tool)] then
             local m = S.brush.models[1]
             if m then GR.picture(line, m.cname, 40) end
-            Kit.text(line, { text = m and ("  " .. GR.pretty(m.cname) .. (#S.brush.models > 1 and (" +" .. (#S.brush.models - 1)) or "") .. "  ") or "  No sample  ", wrap = false }).Slot:SetVerticalAlignment(2)
-            Kit.action(line, { label = "Sample", tooltip = "Take the selected objects (or the palette's) as the sample", on_click = takeSample })
+            local label = Kit.fill(Kit.text(line, { text = m and (" " .. GR.pretty(m.cname) .. (#S.brush.models > 1 and (" +" .. (#S.brush.models - 1)) or "") .. " ") or " No sample ", wrap = true }))
+            label.Slot:SetVerticalAlignment(2)
+            local sampleBtn = Kit.action(line, { label = "Sample", tooltip = "Take the selected objects (or the palette's) as the sample", on_click = takeSample })
+            sampleBtn.Slot:SetVerticalAlignment(2)
         end
         local heads = Kit.flow(line)
-        Kit.fill(Kit.text(line, { text = "", wrap = false }))
+        heads.Slot:SetVerticalAlignment(2)
+        if not SAMPLED[pageOf(tool)] then Kit.fill(Kit.text(line, { text = "", wrap = false })) end
         local function undoTip() return WK.undo.top() and ("Undo: " .. WK.undo.top() .. "  " .. K("undo")) or "Nothing to undo" end
         local undoIcon = Kit.icon(line, { image = icon("undo"), size = 26, tooltip = undoTip(),
             on_click = function() act("undo", PL.undoLast, creativePC()); refresh() end })
+        undoIcon.Slot:SetVerticalAlignment(2)
         view.live[#view.live + 1] = function() undoIcon:SetToolTipText(FText(undoTip())) end
         -- (no heading of its own: the rail's lit icon names the tool)
         local body = Kit.section(main, {})
@@ -1519,4 +1524,5 @@ W.bindKeys({ group = groupKey("group"), ungroup = groupKey("ungroup"), undo = gr
     single_pick = function() end, frame_select = function() end, frame_add = function() end,
     list_range = function() end, list_add = function() end })   -- (keys to hold: asked with W.keyHeld)
 math.randomseed(os.time())
-log("==== loaded v1.1 - " .. K("tools_panel") .. " tools window, " .. K("explorer") .. " explorer, " .. K("group") .. " / " .. K("ungroup") .. " group / ungroup, " .. "hold " .. K("single_pick") .. " single pieces, " .. K("undo") .. " undo, " .. K("go_to") .. " go to ====")
+local ver = (R.manifests and R.manifests.CreativeToolsPlus and R.manifests.CreativeToolsPlus.version) or "1.2.1"
+log("==== loaded v" .. ver .. " - " .. K("tools_panel") .. " tools window, " .. K("explorer") .. " explorer, " .. K("group") .. " / " .. K("ungroup") .. " group / ungroup, " .. "hold " .. K("single_pick") .. " single pieces, " .. K("undo") .. " undo, " .. K("go_to") .. " go to ====")

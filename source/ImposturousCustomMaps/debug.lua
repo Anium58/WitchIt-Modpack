@@ -136,9 +136,9 @@ local function build(box)
     Kit.fill((Kit.button(l,{label="Position to log",on_click=logPosition})))
     Kit.text(box,{text=R.key_label("anium.test_panel").." hides this window.",note=true})
 end
--- (a corner button "Test" opens and closes it too, user 11-20)
+-- (a corner button "Test" opens and closes it too, user 11-20; stays visible when Esc/Tab opens the pause/tab menu so you can click it without Alt-Tabbing)
 window=Kit.window{id="WitchItUI test",title="Imposturous test",icon="Test",tint={R=.056,G=.036,B=.02},width=580,scale=.56,
-    available=imposturous,build=build}
+    over_menu=true,available=imposturous,build=build}
 R.packages.RulesKit.on_change(function(pkg,key)
     if pkg==P.PKG and key=='debug' then
         if not imposturous() and window.shown() then window.close() end

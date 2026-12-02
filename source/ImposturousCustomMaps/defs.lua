@@ -50,7 +50,7 @@ return function(json)
         [9]={name='Witch skill study',field='B_WitchSkillStudyField',amount=3,dz=95},
         [10]={name='Witch study',field='B_WitchStudyField',amount=2},
         [11]={name='Plan study',field='B_PlanStudyField',amount=1},
-        [12]={name='Anvil',field='B_AnvilField',w=0,l=2,t=200,amount=3,play={target='B_AnvilInteractionActor',spots='all'}},
+        [12]={name='Anvil',field='B_AnvilField',w=0,l=2,t=200,amount=3,play={target='B_AnvilInteractionActor',at='field'}},
         [13]={name='Catch Luaq',field='B_CatchLuaqField',w=4,l=4,t=100,amount=1,pool=3,edit=true,
             play={target='B_CatchLuaqShootActor'}},
         -- (its tiles stand upright: the length goes up, B_PumpkinGhostField.GetSpawnTransformByIndices; the task
@@ -161,7 +161,10 @@ return function(json)
     -- The marker record.
     function D.decode(data)
         local r=json.decode(data)
-        if type(r)~='table' or not D.CATEGORIES[r.cat] or type(r.type)~='number' then return end
+        if type(r)~='table' or type(r.type)~='number' then return end
+        -- (legacy v1/v2 Carry valuables item spot used removed category 3, type 15)
+        if r.cat==3 and r.type==D.CARRY then r.cat,r.type=D.TASK,D.CARRY_SPOT end
+        if not D.CATEGORIES[r.cat] then return end
         local p={}
         for i=1,6 do p[i]=type(r.p)=='table' and tonumber(r.p[i]) or 0 end
         return {cat=r.cat,type=r.type,p=p}

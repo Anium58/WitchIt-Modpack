@@ -21,7 +21,7 @@ return function(R,C)
         choice.Options:Empty()
         local index=0
         for i,option in ipairs(options) do choice.Options[i]=FText(option.label);if option.value==value then index=i-1 end end
-        choice:SetOptionIndex(index);choice:SetIsEnabled(P.host)
+        choice:SetOptionIndex(index);choice:SetIsEnabled(true)
         -- (laid out as the number rows: the label on the left, the game's small combo box, the
         -- one that scales to its place, on the right)
         local switch=choice.ComboboxSizeSwitcher
@@ -32,7 +32,7 @@ return function(R,C)
         local frame=P.box(nil,446,40);local slot=grid:AddChildToGrid(frame,0,0)
         slot:SetHorizontalAlignment(1);slot:SetVerticalAlignment(1)
         local row=P.native('HorizontalBox',frame)
-        local labelBox=P.box(nil,148,32);P.auto(row,labelBox);labelBox:AddChild(labelScale)
+        local labelBox=P.box(nil,148,40);P.auto(row,labelBox);labelBox:AddChild(labelScale)
         text:SetJustification(2);labelScale:SetStretch(3);labelScale:SetStretchDirection(1)   -- (as the number rows' labels: the game's own size, shrunk only to the place's width)
         P.space(row,8)
         local field=P.box(nil,282,32);P.auto(row,field);field:AddChild(switch)

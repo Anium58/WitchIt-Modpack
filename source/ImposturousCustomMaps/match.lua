@@ -221,8 +221,8 @@ return function(R,C,D,B)
         local options=C.session().gi.UsedMatchOptions
         if options.CustomMapSelected and not R.find(PICKER) then R.native.spawn(PICKER,gm:GetWorld(),{X=0,Y=0,Z=0}) end
     end)
-    hooks.on('layout_loaded',function(info)
-        if not info.host then return end
+    hooks.on('layout_loaded',function()
+        if not C.owns() then return end
         local markers=M.markers()
         if #markers==0 then return end
         relevant(markers)

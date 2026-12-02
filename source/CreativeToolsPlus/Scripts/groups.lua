@@ -448,8 +448,14 @@ local ICON_DIRS = { "PropIcons", "PlacableActorIcons" }
 local function picture(parent, cname, size)
     local tree = parent:GetOuter()
     local box = WK.construct("SizeBox", tree)
-    box:SetWidthOverride(size or ICON); box:SetHeightOverride(size or ICON)
-    parent:AddChild(box)
+    local px = size or ICON
+    box:SetWidthOverride(px); box:SetHeightOverride(px)
+    local slot = parent:AddChild(box)
+    -- (keep the icon square: HorizontalBox defaults to VAlign_Fill, which stretched 44x44 icons to the 2-line row height)
+    if slot then
+        if slot.SetVerticalAlignment then slot:SetVerticalAlignment(2) end
+        if slot.SetHorizontalAlignment then slot:SetHorizontalAlignment(2) end
+    end
     for _, dir in ipairs(ICON_DIRS) do
         C.R.on_asset("/Game/UserInterface/PropCollection/" .. dir .. "/" .. cname .. "." .. cname, function(tex)
             if not (tex and valid(box)) then return end
