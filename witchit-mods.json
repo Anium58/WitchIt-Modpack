@@ -63,6 +63,19 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612020416"
      },
      "sha256": "d61abdd2b9365d48ea21d7645ce1c2b8a4e3bf05f4d799fdf1d8dd53e13761f6"
+    },
+    "1.2.1-nightly.202612041904": {
+     "folders": [
+      "CreativeToolsPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612041904",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612041904",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612041904",
+      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612041904",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612041904"
+     },
+     "sha256": "b9b97886c5feafff80b3c8f68235892f702439746aad783600f16d2e6196b435"
     }
    }
   },
@@ -132,6 +145,20 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612020416"
      },
      "sha256": "2d60ea3ab74d6506c10054dd0a483e958e45673bb6dd3a1f521db6017fd95410"
+    },
+    "0.41.1-nightly.202612041904": {
+     "folders": [
+      "ImposturousCustomMaps"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612041904",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612041904",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612041904",
+      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612041904",
+      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612041904",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612041904"
+     },
+     "sha256": "4d57d3b1e871fc95a42dac4dcfd38f3c6898e1971cc9b118ed543ae1496c37f8"
     }
    }
   },
@@ -182,6 +209,15 @@
       "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416"
      },
      "sha256": "aa5d5065373a7fa08268a02eb119788142bf566cb1853df17412b52c1d8387dc"
+    },
+    "0.11.1-nightly.202612041904": {
+     "folders": [
+      "CreativeSwitches"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612041904"
+     },
+     "sha256": "8fe14d7d397591711d0d8d127d18451062c0924de84871620f03c69640d8c5a7"
     }
    }
   }
