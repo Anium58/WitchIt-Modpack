@@ -1150,8 +1150,30 @@ on("Copies").handles = function(add, pc, sel)
     local Q = mFromRot({ Pitch = num(get("tiltY")), Yaw = num(get("turn")), Roll = num(get("tiltX")) })
     local R1 = mFromRot(getRot(base[1]))
     -- offset + turn are in the object's own axes (both modes)
+    -- (the first copy's gizmo sticks to the 26 points of the object's box too, as the turn point does - user 04.12: two
+    -- gizmos, the step is what lies between them, each aligned to the 26 points; Shift held: free)
+    local function onPoint(np)
+        if #base == 1 then
+            local a = base[1]
+            local mn, mx = localBounds(a)
+            local bc, h = vmul(vadd(mn, mx), 0.5), vmul(vsub(mx, mn), 0.5)
+            local loc, Ra, sc = getLoc(a), mFromRot(getRot(a)), getScale(a)
+            local l = mApply(mT(Ra), vsub(np, loc))
+            l = v3(sc.X ~= 0 and l.X / sc.X or 0, sc.Y ~= 0 and l.Y / sc.Y or 0, sc.Z ~= 0 and l.Z / sc.Z or 0)
+            local d = vsub(l, bc)
+            local f = stick(v3(h.X > 0.01 and d.X / h.X or 0, h.Y > 0.01 and d.Y / h.Y or 0, h.Z > 0.01 and d.Z / h.Z or 0))
+            for _, p in ipairs(POINTS26) do if f == p then return toWorld(a, vadd(bc, vmul3(h, p))) end end
+            return np
+        end
+        local gc, mn, mx = groupBox(base)
+        local h = vmul(vsub(mx, mn), 0.5)
+        local d = vsub(np, gc)
+        local f = stick(v3(h.X > 0.01 and d.X / h.X or 0, h.Y > 0.01 and d.Y / h.Y or 0, h.Z > 0.01 and d.Z / h.Z or 0))
+        for _, p in ipairs(POINTS26) do if f == p then return vadd(gc, vmul3(h, p)) end end
+        return np
+    end
     add({ id = "copy1", label = "first copy", pos = vadd(c, mApply(R1, off)), frame = mToRot(mMul(R1, Q)), axes = getRot(base[1]),
-        move = function(np) local o = mApply(mT(R1), vsub(np, c)); set("offX", r2(o.X / 100, 3)); set("offY", r2(o.Y / 100, 3)); set("offZ", r2(o.Z / 100, 3)) end,
+        move = function(np) np = onPoint(np); local o = mApply(mT(R1), vsub(np, c)); set("offX", r2(o.X / 100, 3)); set("offY", r2(o.Y / 100, 3)); set("offZ", r2(o.Z / 100, 3)) end,
         turn = function(r) stepRotSet(mToRot(mMul(mT(R1), mFromRot(r)))) end })
 end
 on("Measure").handles = function(add)

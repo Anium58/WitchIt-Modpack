@@ -19,6 +19,14 @@ assert(by.B_SpyCamera[1].camera==2 and by.B_SpyMonitor[1].monitor==2,'camera and
 assert(by.B_SabotageCamera and by.B_SabotageCamera[1].map,'a map camera for the Q map')
 local sawSign=false;for _,w in ipairs(warnings) do if w:find('sign without a task',1,true) then sawSign=true end end
 assert(sawSign,'a sign without its task is reported')
+-- Duplicates (Anium 04.12): a second meeting table is left out and said; two security cameras of one number too.
+local _,dup=B.build({m(D.MISC,1,0,0),m(D.MISC,1,900,0),m(D.MISC,7,0,0,{3,0,0,0,0,0}),m(D.MISC,7,50,0,{3,0,0,0,0,0}),m(D.MISC,7,99,0,{4,0,0,0,0,0})},{})
+local said={}
+for _,w in ipairs(dup) do said[#said+1]=w end
+local text=table.concat(said,' | ')
+assert(text:find('Meeting table: several markers',1,true),'two meeting tables are reported: '..text)
+assert(select(2,text:gsub('security camera 3: several',''))==1 and not text:find('security camera 4: several',1,true),'one camera number twice is reported once')
+assert(not select(2,B.build(markers,{}))[2] or not table.concat(select(2,B.build(markers,{})),' '):find('several markers',1,true),'a map with one of each says nothing of duplicates')
 -- A field holds amount x pool things on distinct tiles: one too small takes fewer (the game would
 -- look for free tiles for ever) and says so; one with no room at all is lengthened.
 local function garlic(task)

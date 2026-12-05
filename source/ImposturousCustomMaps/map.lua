@@ -3,6 +3,14 @@
 -- markers: {rec={cat,type,p},x,y,z,yaw}; starts: the map's start points {X,Y,Z}.
 return function(D)
     local Map={}
+    -- What the picture can leave out: the map's blocks and its props (Anium 04.12: the preview hid blocks only, a
+    -- prop on a roof stayed). Players turned into props are pawns, never left out.
+    Map.CUT={'/Game/Blueprints/StaticProps/Placeable/BP_PlaceableStaticProp.BP_PlaceableStaticProp_C',
+        '/Game/Blueprints/Props/Bases/B_StaticMeshProp.B_StaticMeshProp_C'}
+    function Map.cuttable(actor)
+        for _,class in ipairs(Map.CUT) do if actor:IsA(class) then return true end end
+        return false
+    end
     -- Markers that stand for no place of play (stages, cameras, the map's own markers): the automatic
     -- frame leaves them out.
     local OFF={[D.M.WIN]=true,[D.M.WIN_CAMERA]=true,[D.M.VOTE_OUT]=true,[D.M.VOTE_CAMERA]=true,

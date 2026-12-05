@@ -124,7 +124,7 @@ return function(json)
             {slot=1,label='Map size',min=10,max=500,unit=' m',auto='Auto size',
                 tip='The map fits every marker and start point, with a 15 m border. Untick to set its width yourself.'},
             {slot=2,label='Hide above',min=0,max=100,unit=' m',zeroText='off (roofs shown)',
-                help='Blocks whose bottom is higher than this above the camera are left off the Q map (roofs).'}}},
+                help='Blocks and props whose bottom is higher than this above the camera are left off the Q map (roofs).'}}},
         {id=D.M.SECURITY_CAMERA,name='Security camera',params={NUMBER}},
         {id=D.M.MONITOR,name='Security monitor',params={NUMBER}},
         {id=D.M.WITCH_PORTAL,name='Witch portal'},
@@ -134,7 +134,7 @@ return function(json)
             {slot=1,label='Width',min=1,max=250,unit=' m',initial=10},
             {slot=2,label='Length',min=1,max=250,unit=' m',initial=10},
             {slot=3,label='Hide above',min=0,max=100,unit=' m',initial=3,zeroText='this marker\'s height',
-                help='Blocks in the area whose bottom is higher than this above the marker are left off the Q map.'}}},
+                help='Blocks and props in the area whose bottom is higher than this above the marker are left off the Q map.'}}},
     }
     function D.types(cat)
         local out={}

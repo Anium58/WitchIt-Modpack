@@ -113,6 +113,17 @@ return function(D)
             end
         end
 
+        -- Misc markers the map has one of (Anium 04.12: warn of duplicates, tasks and misc, where it makes sense): a
+        -- second is left out; security cameras each a number of their own.
+        for _,t in ipairs({D.M.MEETING,D.M.WIN,D.M.WIN_CAMERA,D.M.VOTE_OUT,D.M.VOTE_CAMERA,D.M.MAP_CAMERA}) do
+            if #list(by,D.MISC,t)>1 then warn[#warn+1]=D.type(D.MISC,t).name:gsub(' %(.*%)$','')..': several markers - only the first is used' end
+        end
+        local cameraNumbers={}
+        for _,m in ipairs(list(by,D.MISC,D.M.SECURITY_CAMERA)) do
+            local n=m.rec.p[1]
+            if cameraNumbers[n] then warn[#warn+1]='security camera '..n..': several cameras with that number - a monitor shows only one'
+            else cameraNumbers[n]=true end
+        end
         -- Meeting table: the marker is the bottom of the vote scrolls (the game stacks them from the spawn
         -- point, the first 3 cm above it); the meeting button, an invisible 6 m sphere, sits 61 cm lower.
         local meeting=first(by,D.MISC,D.M.MEETING)

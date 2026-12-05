@@ -55,7 +55,8 @@ local function block(x,bottom,marker)
 end
 local roof,floor,marker=block(0,900),block(0,100),block(0,900,true)
 local markers={m(D.MISC,D.M.MAP_CAMERA,0,0,0,{0,8,0,0,0,0})}
-local R={find_all=function() return {roof,floor,marker} end,next_frame=function(fn) frames[#frames+1]=fn;return true end,
+local lamp=block(50,950)   -- (a prop on the roof - Anium 04.12: the preview left props in place)
+local R={find_all=function(class) return class==Map.CUT[2] and {lamp} or {roof,floor,marker} end,next_frame=function(fn) frames[#frames+1]=fn;return true end,
     on=function() end,packages={WorldKit={on_changed=function(fn) changed=fn end}}}
 local C={state=function() end,on_playtest=function(fn) playtest=fn end}
 local editing=true
@@ -65,6 +66,7 @@ local match={markers=function() return markers end,starts=function() return {} e
 local V=dofile(dir..'preview.lua')(R,C,D,B,match,MM)
 V.set(true)
 assert(not roof.mesh.bVisible and floor.mesh.bVisible,'preview on: the roof the map leaves out is hidden, the floor stays')
+assert(not lamp.mesh.bVisible,'a prop the map leaves out is hidden too')
 assert(roof.mesh.collision==0,'a hidden part is met by nothing')
 assert(marker.mesh.bVisible,'a marker is never hidden by the preview')
 roof.bottom=100;changed({roof},false)

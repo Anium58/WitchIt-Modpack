@@ -49,20 +49,25 @@ return function(R,C,D,B)
         end
     end
 
-    -- The map picture renders only the level: no players, their attachments, the stage dummies, hidden
-    -- markers, or the blocks the map leaves out (map.lua: whose bottom is above the map camera's or a map
-    -- cutout's height - roofs, ceilings; a wall that starts below it stays whole).
+    -- The map picture renders only the level: nothing animated (players, their clothes and weapons, the models of the
+    -- win screen and the vote-out - live VM2 04.12: a player's clothes, separate actors, stood on the picture; Anium
+    -- took it for a stale picture of himself), no pawn or what is attached to it, no text, hidden markers, or the
+    -- blocks and props the map leaves out (map.lua: whose bottom is above the map camera's or a map cutout's
+    -- height - roofs, ceilings; a wall that starts below it stays whole).
     local function showOnly(capture,rules)
         local skip={}
-        for _,p in ipairs(R.find_all('/Script/Engine.Pawn')) do
-            skip[p:GetAddress()]=true
-            local attached={};p:GetAttachedActors(attached,true,true)
+        -- (an actor left out with what is attached to it: a hat is a static mesh on the head's actor)
+        local function leave(actor)
+            skip[actor:GetAddress()]=true
+            local attached={};actor:GetAttachedActors(attached,true,true)
             for _,a in ipairs(attached) do a=a.get and a:get() or a;skip[a:GetAddress()]=true end
         end
-        for _,c in ipairs({'/Game/Blueprints/Player/Pawns/B_HunterSkinedMeshColorize.B_HunterSkinedMeshColorize_C',
-            '/Script/Engine.TextRenderActor'}) do
-            for _,a in ipairs(R.find_all(c)) do skip[a:GetAddress()]=true end
+        for _,p in ipairs(R.find_all('/Script/Engine.Pawn')) do leave(p) end
+        for _,c in ipairs(R.find_all('/Script/Engine.SkeletalMeshComponent')) do
+            local owner=c:GetOwner()
+            if R.valid(owner) and not skip[owner:GetAddress()] then leave(owner) end
         end
+        for _,a in ipairs(R.find_all('/Script/Engine.TextRenderActor')) do skip[a:GetAddress()]=true end
         local cut=B.map.any(rules)
         local function out(a)
             local origin,extent={},{}
@@ -71,12 +76,13 @@ return function(R,C,D,B)
         end
         local list={}
         for _,a in ipairs(R.find_all('/Script/Engine.Actor')) do
-            if not skip[a:GetAddress()] and not a.bHidden and not (cut and a:IsA(BLOCKS) and out(a)) then
+            if not skip[a:GetAddress()] and not a.bHidden and not (cut and B.map.cuttable(a) and out(a)) then
                 list[#list+1]=a
             end
         end
         capture.ShowOnlyActors=list
         capture.PrimitiveRenderMode=2
+        log('Map picture: %d level actors (left out: %d animated or players)',#list,(function() local n=0;for _ in pairs(skip) do n=n+1 end;return n end)())
     end
     local function picture(camera)
         local capture=camera.actor.SceneCaptureComponent2D

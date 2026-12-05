@@ -32,7 +32,8 @@ local function showStatus()
     end
     if not text then if status and valid(status.widget) then status.widget:SetVisibility(1) end;return end
     if not (status and valid(status.widget)) then
-        status=UI.label(C.session().pc,{anchor={x=.5,y=0},pos={X=0,Y=56},size=18,z=950})
+        -- (below the game's own title and countdown at the top - live VM2 05.12: at Y 56 it covered "Start voting in")
+        status=UI.label(C.session().pc,{anchor={x=.5,y=0},pos={X=0,Y=170},size=18,z=950})
         status.colour({R=1,G=.85,B=.3,A=1})
     end
     status.set(text);status.widget:SetVisibility(3)
@@ -69,8 +70,12 @@ local function zeroCooldowns()
     local gs=C.session().gs
     if valid(gs) then gs.MeetingCooldown=0 end
 end
--- Keep at 0: after each moment the game starts a cooldown.
-for _,path in ipairs({GM..":HandleStartMatch",GS..":FinishMeetingSequence",PS..":KillPlayerServer",PS..":SabotageServer"}) do
+-- Keep at 0: after each moment the game starts a cooldown (from the game's scripts, Anium 04.12 "keep cooldown needs
+-- to be reenabled for it to work": the state change of a round or meeting - OnRep_State - and the global sabotage
+-- cooldown - TriggerGlobalCooldowns - set them again and were not followed).
+local MANAGER=IMP.."Sabotage/SabotageActors/B_SabotageManager.B_SabotageManager_C"
+for _,path in ipairs({GM..":HandleStartMatch",GM..":TimerFinished",GS..":FinishMeetingSequence",GS..":OnRep_State",
+    PS..":KillPlayerServer",PS..":TryKillPlayer",PS..":SabotageServer",MANAGER..":TriggerGlobalCooldowns"}) do
     hooks.post(path,function() if T.noCooldowns and C.session().role=="host" then zeroCooldowns() end end)
 end
 
