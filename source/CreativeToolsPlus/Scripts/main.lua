@@ -60,7 +60,7 @@ local SET = R.settings("CreativeToolsPlus", DEF)
 -- A playtest comes back to the map it left (playtest.lua; user 11-20: in Creative Tools).
 dofile(scripts .. "playtest.lua")(R, Core)
 -- A new map starts with the layout chosen on the host screen (layouts.lua; user 11-30: Empty or one of the game's).
-dofile(scripts .. "layouts.lua")(R, Core, R.packages.WorldKit)
+dofile(scripts .. "layouts.lua")(R, Core, R.packages.WorldKit, dofile(scripts .. "structures.lua"))
 local PK = dofile(scripts .. "picker.lua")(R, Core, R.packages.UIKit, R.packages.UIKit.parts, SET)
 -- The game's prop palette: every prop placeable, locked ones dimmed; themes beside the search (palette.lua).
 dofile(scripts .. "palette.lua")(R, Kit, function(msg) R.log("CreativeTools", "%s", tostring(msg)) end,
@@ -1452,6 +1452,34 @@ S.keyHints = function(hud)
     log("Key hints " .. (get("hideKeyHints") and "hidden" or "shown") .. ": " .. changed .. " boxes in " .. #huds .. " HUDs")
 end
 R.post("/Game/UserInterface/CreativeMode/WB_CreativeHUD.WB_CreativeHUD_C:Construct", function(hud) S.keyHints(hud) end)
+-- A utility block that places a real object of the game outlines that object's own parts when hovered or selected; the
+-- saloon doors' real object holds its two bar doors as child actors, which stayed dark (Anium 04.12, live VM2 06.12: no
+-- outline on hover). The child actors' parts follow the block's outline and its channel.
+do
+    local UTILITY = "/Game/Blueprints/StaticProps/Placeable/Utility/BP_BaseUtilityPlaceable.BP_BaseUtilityPlaceable_C:"
+    local LIB = "/Game/Blueprints/Player/Libraries/B_WitchHuntFunctionLibrary.Default__B_WitchHuntFunctionLibrary_C"
+    local function children(block, fn)
+        local real = R.valid(block.SpawnedActor)
+        if not real then return end
+        local list = {}
+        real:GetAllChildActors(list, true)
+        for _, c in ipairs(list) do
+            c = R.valid(c.get and c:get() or c)
+            if c then
+                for _, part in ipairs(R.values(c:K2_GetComponentsByClass(StaticFindObject("/Script/Engine.PrimitiveComponent")))) do fn(part, c) end
+            end
+        end
+    end
+    local function value(v) if type(v) == "userdata" and v.get then return v:get() end return v end
+    R.post(UTILITY .. "RefreshHighlight", function(block, out)
+        local on = value(out) == true
+        children(block, function(part) part:SetRenderCustomDepth(on) end)
+    end)
+    R.post(UTILITY .. "SetHighlightChannel", function(block, channel)
+        local lib = StaticFindObject(LIB)
+        children(block, function(part, owner) lib:SetHighlightChannel(part, value(channel), owner) end)
+    end)
+end
 
 -- A new level: what was made for the old one is gone (forget it, never touch it).
 R.on("world_end", function()

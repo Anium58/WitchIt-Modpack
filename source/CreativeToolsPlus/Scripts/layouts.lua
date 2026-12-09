@@ -6,7 +6,10 @@
 -- this machine alone, their objects copied with the game's copy - ordinary objects of the map, saved and seen by the
 -- guests as placed ones - and the levels let go again. A featured map's objects are part of its level: kept by keeping
 -- the picker off (it stays on for Empty).
-return function(R, C, WK)
+-- A layout level's plain static meshes (a Christmas tree, lamp holders, lanterns: Anium 04.12 "event layouts place only
+-- props") are no blocks the editor saves: each becomes the game's block that shows the same mesh (structures: mesh ->
+-- block, from the game's blocks, tooling/layout_structures.py), at its place; a mesh no block shows is left out and said.
+return function(R, C, WK, STRUCTURES)
     local U, K = R.packages.UIKit, R.packages.MapKit
     local GS = StaticFindObject('/Script/Engine.Default__GameplayStatics')
     local EVENTS, LAYOUTS = K.MAP.events, K.MAP.list
@@ -149,8 +152,40 @@ return function(R, C, WK)
             end
         end
         local made = WK.copyStart(st.pc, list)
+        -- (the levels' plain meshes: the block of the same mesh in their place - taken now, placed once the blocks' classes
+        -- are in memory: the game loads them only when asked)
+        local wanted, missing, classes = {}, {}, {}
+        local meshes = {}
+        GS:GetAllActorsOfClass(st.world, WK.class('/Script/Engine.StaticMeshActor'), meshes)
+        for _, a in ipairs(meshes) do
+            a = R.valid(a)
+            local outer = a and a:GetOuter()
+            local mesh = outer and inside[tostring(outer:GetAddress())] and R.valid(a.StaticMeshComponent.StaticMesh)
+            if mesh then
+                local path = mesh:GetFullName():match('^%S+ (.+)$')
+                local block = STRUCTURES[path]
+                if block then
+                    wanted[#wanted + 1] = {block, WK.getLoc(a), WK.getRot(a), WK.getScale(a)}
+                    if not classes[block] then classes[block] = true; classes[#classes + 1] = block end
+                else local name = path:match('([^.]+)$'); missing[name] = (missing[name] or 0) + 1 end
+            end
+        end
+        local left = {}
+        for name, n in pairs(missing) do left[#left + 1] = name .. ' x' .. n end
+        table.sort(left)
         for _, level in ipairs(st.levels) do level:SetShouldBeVisible(false); level:SetShouldBeLoaded(false) end
-        R.log('CreativeTools', 'Layout on %s: %d objects in its level(s), %d copied; the levels let go', st.job.file, #list, made)
+        R.log('CreativeTools', 'Layout on %s: %d objects in its level(s), %d copied, %d meshes to place as blocks%s; the levels let go',
+            st.job.file, #list, made, #wanted, #left > 0 and (' (no block for: ' .. table.concat(left, ', ') .. ')') or '')
+        local waiting = #classes
+        local function place()
+            local placed = 0
+            for _, w in ipairs(wanted) do if WK.spawn(st.pc, w[1], w[2], w[3], w[4]) then placed = placed + 1 end end
+            R.log('CreativeTools', 'Layout on %s: %d of %d meshes placed as blocks', st.job.file, placed, #wanted)
+        end
+        if waiting == 0 then return end
+        for _, block in ipairs(classes) do
+            R.on_asset(block, function() waiting = waiting - 1; if waiting == 0 then R.call(place) end end)
+        end
     end
     -- (the layout's objects begin as its level comes in; the frame after the last of them, the level is shown)
     local cancel

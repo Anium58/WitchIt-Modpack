@@ -43,8 +43,10 @@ return function(D)
         return false
     end
     -- The map camera: straight down at yaw -90 (the game draws the player arrow with the raw look yaw,
-    -- which matches only that turn), FOV D.MAP_FOV, 16:9. Auto size (Map size 0): around every marker and
-    -- start point with 15 m border; otherwise the size set. Centre: the map camera marker, else the middle.
+    -- which matches only that turn), FOV D.MAP_FOV across a 16:9 screen. Auto size (Map size 0): around every
+    -- marker and start point with 15 m border; otherwise the size set. Centre: the map camera marker, else the
+    -- middle. The frame (the editor's rectangle) is what a 16:9 screen shows: the game keeps the height of the
+    -- view, so a wider screen sees more on the sides and a narrower one less (the picture follows, match.lua).
     function Map.camera(markers,starts)
         local m=of(markers,D.M.MAP_CAMERA)[1]
         local pts,maxZ={},-math.huge

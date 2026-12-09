@@ -7,7 +7,6 @@ return function(R,C,D,B)
     local IMP=D.IMP
     local BLOCKS='/Game/Blueprints/StaticProps/Placeable/BP_PlaceableStaticProp.BP_PlaceableStaticProp_C'
     local STATE=IMP..'B_ImpostorGameState.B_ImpostorGameState_C'
-    local PICKER='/Game/Blueprints/B_RandomPropLayoutPicker.B_RandomPropLayoutPicker_C'
     local system=StaticFindObject('/Script/Engine.Default__KismetSystemLibrary')
     local built
     local function log(fmt,...) R.log('Imposturous',fmt,...) end
@@ -84,8 +83,27 @@ return function(R,C,D,B)
         capture.PrimitiveRenderMode=2
         log('Map picture: %d level actors (left out: %d animated or players)',#list,(function() local n=0;for _ in pairs(skip) do n=n+1 end;return n end)())
     end
+    -- The sabotage screen stretches the picture over the whole screen and puts the buttons where the camera
+    -- sees the objects on this screen (WB_SabotageScreen: ProjectWorldToScreen). The game's view keeps the
+    -- height of the field of view (the engine's default: FOV 40 is across a 16:9 screen; a wider screen sees
+    -- more on the sides), the picture is 1920x1080 at FOV 40 across (B_SabotageCamera): on a screen of another
+    -- shape the buttons stood off their objects (Anium 04.12; VM2 09.12, 2544x1226: two doors' buttons 264 px
+    -- apart, their spots on the picture 309). The picture takes the screen's shape and the view's width.
+    local rendering=StaticFindObject('/Script/Engine.Default__KismetRenderingLibrary')
+    local layout=StaticFindObject('/Script/UMG.Default__WidgetLayoutLibrary')
+    local function screenShape(capture)
+        local target,pc=capture.TextureTarget,C.session().pc
+        if not R.valid(target) or not R.valid(pc) then return end
+        local view=layout:GetViewportSize(pc)
+        if view.X<1 or view.Y<1 then return end
+        local aspect=view.X/view.Y
+        local height=math.floor(1920/aspect+0.5)
+        if target.SizeX~=1920 or target.SizeY~=height then rendering:ResizeRenderTarget2D(target,1920,height) end
+        capture.FOVAngle=math.deg(2*math.atan(math.tan(math.rad(D.MAP_FOV/2))*aspect/(16/9)))
+    end
     local function picture(camera)
         local capture=camera.actor.SceneCaptureComponent2D
+        screenShape(capture)
         showOnly(capture,camera.entry.map)
         capture:CaptureScene()
     end
@@ -222,11 +240,7 @@ return function(R,C,D,B)
         if portal then widget.SabotagePortal=portal end
     end
 
-    -- The host: start the layout (Imposturous levels have no layout picker), then build on its load.
-    hooks.post(IMP..'B_ImpostorGameMode.B_ImpostorGameMode_C:ReceiveBeginPlay',function(gm)
-        local options=C.session().gi.UsedMatchOptions
-        if options.CustomMapSelected and not R.find(PICKER) then R.native.spawn(PICKER,gm:GetWorld(),{X=0,Y=0,Z=0}) end
-    end)
+    -- The host builds on the layout's load (MapKit puts the game's layout picker into a level that has none).
     hooks.on('layout_loaded',function()
         if not C.owns() then return end
         local markers=M.markers()
@@ -271,6 +285,13 @@ return function(R,C,D,B)
         end)
     end
     hooks.post('/Game/UserInterface/ImpostorMode/WB_ImpostorHUD.WB_ImpostorHUD_C:Construct',function(w) if built then M.hud(w) end end)
+    -- A sabotage button on the Q map: the screen centres its slot on the object (alignment 0.5), but the slot keeps
+    -- the canvas' default 100x30 while the button inside sits at 15,15 and is 110 wide (WB_SabotageEntry) - the
+    -- button stood right of and below its object (Anium 04.12, a 16:9 screen; VM2 09.12: two doors' buttons 17 px
+    -- right of their projected spots = 20 x 0.75 x screen scale). A 140x140 slot has the button in its middle.
+    hooks.post('/Game/UserInterface/ImpostorMode/WB_SabotageEntry.WB_SabotageEntry_C:Construct',function(w)
+        if built and R.valid(w.Slot) and w.Slot:IsA('/Script/UMG.CanvasPanelSlot') then w.Slot:SetSize({X=140,Y=140}) end
+    end)
     -- Bomb and portal countdowns: the game sets ExplodeTime inside Sabotage().
     for _,c in ipairs({'B_SabotageBomb','B_SabotagePortal'}) do
         hooks.post(D.class(c)..':Sabotage',function(a)
@@ -284,7 +305,10 @@ return function(R,C,D,B)
     local retaking=false
     hooks.pre('/Script/Engine.SceneCaptureComponent2D:CaptureScene',function(capture)
         if retaking or not built or not built.map or not R.valid(built.map.actor) then return end
-        if capture:GetOwner():GetAddress()==built.map.actor:GetAddress() then showOnly(capture,built.map.entry.map) end
+        if capture:GetOwner():GetAddress()==built.map.actor:GetAddress() then
+            screenShape(capture)
+            showOnly(capture,built.map.entry.map)
+        end
     end)
     hooks.post(STATE..':ShowTeamCamera',function()
         if not (built and built.map and R.valid(built.map.actor)) then return end
