@@ -25,96 +25,18 @@
      },
      "sha256": "9b825747a3560fe4ecbd914fa0682b153ffc94dd5f89f51e16f392744c442b16"
     },
-    "1.2.0-nightly.202611300031": {
+    "1.2.1": {
      "folders": [
       "CreativeToolsPlus"
      ],
      "needs": {
-      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202611300031",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.0-nightly.202611300031",
-      "monroth/WitchIt-Core:worldkit": "0.2.0-nightly.202611300031",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.0-nightly.202611300031"
-     },
-     "sha256": "a31758dfb5facd64a934dab1673e087e01e59c8e009f8dd14399c0af039f0b8c"
-    },
-    "1.2.1-nightly.202611300110": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202611300110",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202611300110",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202611300110",
-      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202611300110",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202611300110"
-     },
-     "sha256": "780e734214fdde5341f0d523296cae3e28192e1f9b7c23115933a7e4be9c5cc9"
-    },
-    "1.2.1-nightly.202612020416": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612020416",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612020416",
-      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612020416",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612020416"
-     },
-     "sha256": "d61abdd2b9365d48ea21d7645ce1c2b8a4e3bf05f4d799fdf1d8dd53e13761f6"
-    },
-    "1.2.1-nightly.202612041904": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612041904",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612041904",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612041904",
-      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612041904",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612041904"
-     },
-     "sha256": "b9b97886c5feafff80b3c8f68235892f702439746aad783600f16d2e6196b435"
-    },
-    "1.2.1-nightly.202612052250": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612052250",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612052250",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612052250",
-      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612052250",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612052250"
-     },
-     "sha256": "87740c21a1a27989e1294ac7e966764f54ef41140237bbc505e88148b848775a"
-    },
-    "1.2.1-nightly.202612091208": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612091208",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612091208",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612091208",
-      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612091208",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612091208"
-     },
-     "sha256": "075e1477bf1792fffe51ece1807e1dd56db60df237023fa3e1c19a042303eb0c"
-    },
-    "1.2.1-nightly.202612172012": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612172012",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612172012",
-      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612172012",
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.1",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.1",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.1",
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
-     "sha256": "02dd08e3ac7c9dce9bd004eb003bb3df447e40c6b260ad7d79bd90d7e3839e33"
+     "sha256": "c51ea12010f5ca0e7a19f4d8c0ba34f2134628f281c05729928e417fc9566e84"
     }
    }
   },
@@ -143,103 +65,19 @@
      },
      "sha256": "9003afbd8f45a47a28d4792c878775a316fb27caabe6400ed9055e802b5310f4"
     },
-    "0.41.0-nightly.202611300031": {
+    "0.41.1": {
      "folders": [
       "ImposturousCustomMaps"
      ],
      "needs": {
-      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202611300031",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.0-nightly.202611300031",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202611300031",
-      "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.0-nightly.202611300031"
-     },
-     "sha256": "ede70037031b57a8e2cc1de4f6a0e131a95db60693dbbde02b89e8f4384eb235"
-    },
-    "0.41.1-nightly.202611300110": {
-     "folders": [
-      "ImposturousCustomMaps"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202611300110",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202611300110",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202611300110",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202611300110",
-      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202611300110",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202611300110"
-     },
-     "sha256": "29ad887cf88179ae6782597a97523bed912f5a1d5de1450e3bfcd045c4d8a62f"
-    },
-    "0.41.1-nightly.202612020416": {
-     "folders": [
-      "ImposturousCustomMaps"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612020416",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612020416",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612020416",
-      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612020416",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612020416"
-     },
-     "sha256": "2d60ea3ab74d6506c10054dd0a483e958e45673bb6dd3a1f521db6017fd95410"
-    },
-    "0.41.1-nightly.202612041904": {
-     "folders": [
-      "ImposturousCustomMaps"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612041904",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612041904",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612041904",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612041904",
-      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612041904",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612041904"
-     },
-     "sha256": "4d57d3b1e871fc95a42dac4dcfd38f3c6898e1971cc9b118ed543ae1496c37f8"
-    },
-    "0.41.1-nightly.202612052250": {
-     "folders": [
-      "ImposturousCustomMaps"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612052250",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612052250",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612052250",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612052250",
-      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612052250",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612052250"
-     },
-     "sha256": "442709a0b33ba856e9f0851444da27d5f87af474fcb6913ea1c3f8298ec6a3f2"
-    },
-    "0.41.1-nightly.202612091208": {
-     "folders": [
-      "ImposturousCustomMaps"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612091208",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612091208",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612091208",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612091208",
-      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612091208",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612091208"
-     },
-     "sha256": "94ee7ca51be746b9dd1760412f2ea187aebab87e4d2ea352b107bb09ff661727"
-    },
-    "0.41.1-nightly.202612172012": {
-     "folders": [
-      "ImposturousCustomMaps"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
-      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612172012",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612172012",
-      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612172012",
-      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612172012",
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.1",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.1",
+      "monroth/WitchIt-Core:ruleskit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.1",
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
-     "sha256": "a0fde7faf76ebd730409f481e4149ea1cf914a7e91add496abebc927e3e68faf"
+     "sha256": "4f5b8617b20c3a1a851f47446d5185dddf37b9430966e8a8f63a078e89adcdfe"
     }
    }
   },
@@ -264,68 +102,14 @@
      },
      "sha256": "49b6b8fe75c2fbab5b37b8aaa7bb7eb8e13b01757e74c6a93ac6c293cbe9e2e2"
     },
-    "0.11.0-nightly.202611300031": {
+    "0.11.1": {
      "folders": [
       "CreativeSwitches"
      ],
      "needs": {
-      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031"
-     },
-     "sha256": "7c5d79a14488f75ddd645f9833409905c9906cbb7c957d6187cf38c861643e68"
-    },
-    "0.11.1-nightly.202611300110": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202611300110"
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.1"
      },
      "sha256": "aa5d5065373a7fa08268a02eb119788142bf566cb1853df17412b52c1d8387dc"
-    },
-    "0.11.1-nightly.202612020416": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612020416"
-     },
-     "sha256": "aa5d5065373a7fa08268a02eb119788142bf566cb1853df17412b52c1d8387dc"
-    },
-    "0.11.1-nightly.202612041904": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612041904"
-     },
-     "sha256": "8fe14d7d397591711d0d8d127d18451062c0924de84871620f03c69640d8c5a7"
-    },
-    "0.11.1-nightly.202612052250": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612052250"
-     },
-     "sha256": "187acc26564a87f1edb052ddac9383c547df9229004ef78d1a5e927029cd6883"
-    },
-    "0.11.1-nightly.202612091208": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612091208"
-     },
-     "sha256": "c2331e140c6544d6e5409566d6c0f999f32510273315bde3b1682b8c06748ef5"
-    },
-    "0.11.1-nightly.202612172012": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012"
-     },
-     "sha256": "5f79484473c9f0e063467038d88657ea7bde1b00149489eca8c8bf9c5ce727db"
     }
    }
   }
