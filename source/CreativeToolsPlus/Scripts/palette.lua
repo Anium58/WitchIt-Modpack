@@ -15,7 +15,7 @@
     - the list is made from the props IsPropOrStructureInCategory lets in, then FulfillsFilterConditions
       (the search); UpdateCategoryContent makes it again.
 ]]
-return function(R, Kit, log, icon)
+return function(R, Kit, log, icon, variants)
 local PALETTE = "/Game/Blueprints/Gamemodes/CreativeMode/WB_PropCollectionWidgetCreative.WB_PropCollectionWidgetCreative_C:"
 local BUTTON = "/Game/UserInterface/PropCollection/WB_PropButton.WB_PropButton_C:"
 local GRID = "/Game/UserInterface/UIElements/WB_GridButton.WB_GridButton_C:"
@@ -56,7 +56,22 @@ local THEMES = {
     { "Paintings & books", "^Painting", "^Book", "^Scroll", "^QuillAndInk$", "^TreasureMap", "^TreasuremapPirateIsland$" },
 }
 local theme = nil   -- the theme shown (its row in THEMES), or nil: the game's own categories
+-- Themes are of props: the palette's prop tabs are Common, Secret and Event (SelectedPropCategory 0, 1, 3); Structures
+-- (5) and Utility (6) hold blocks, which no theme names (WB_PropCollectionWidgetCreative UpdateSelectedCategoryButton).
+-- There the theme does not narrow the list and its button is not shown (user 12-09, Anium: "same categories are
+-- everywhere, even for structures (doesnt work)").
+local PROP_TABS = { [0] = true, [1] = true, [3] = true }
+local function propTab(w) return PROP_TABS[tonumber(w.SelectedPropCategory)] == true end
 local function nameOf(cls) return (cls:GetFName():ToString():gsub("^B_", ""):gsub("_C$", "")) end
+-- The name the game shows: a block's own (BP_PlaceableActor's Name, e.g. "Saloon Doors" - Anium 12-09: the tooltip said
+-- BP_SaloonDoors), else the class's.
+local PLACEABLE = "/Game/Blueprints/StaticProps/Placeable/BP_PlaceableActor.BP_PlaceableActor_C"
+local function shownName(cls)
+    local base = StaticFindObject(PLACEABLE)
+    local name = R.valid(base) and cls:IsChildOf(base) and cls:GetCDO().Name
+    local text = name and name:ToString()
+    return text and text ~= "" and text or nameOf(cls)
+end
 local function inTheme(cls)
     local name = nameOf(cls)
     for i = 2, #theme do if name:find(theme[i]) then return true end end
@@ -103,7 +118,14 @@ end)
 -- Placable. Objects taken out later stay in the game's files, and maps still hold and load them (a map keeps each
 -- object by its asset id): every prop the game can save in a map ("Prop" asset ids) that the server's list lacks -
 -- not one the others are made from - and every block with Placable off. They are offered in their category, with
--- the black frame Private Cosmetics gives what the game does not offer the player (user 11-22).
+-- the black frame Private Cosmetics gives what the game does not offer the player (user 11-22). A taken-out block that
+-- is an offered block with one of that block's own materials (variants: tooling/structure_variants.py - the cloths,
+-- posters, ground tiles ...) is left out: it is there already as that block's material (user 12-16: "better not
+-- litter the map editor").
+-- A prop of a category no tab shows (E_PropCategory: 0 Common, 1 Secret, 2 Gold, 3 Event, 4 Unused - the palette shows
+-- a prop in its own category's tab, and has tabs for 0, 1 and 3 only) is out of the editor too, even one the server
+-- lists (the key, /Game/Blueprints/Props/Unused/B_Key - Anium 12-09: "the key prop isnt anywhere"): offered in Common.
+local function homeless(cls) return not PROP_TABS[tonumber(cls:GetCDO().PropCategory)] end
 local KSL = "/Script/Engine.Default__KismetSystemLibrary"
 local GAME = "/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C"
 local taken = {}       -- class address -> true: an object taken out of the editor (black frame)
@@ -152,10 +174,15 @@ local function leftOutProps()
     for _, cls in ipairs(found) do
         if not isBase(cls, all) then takenProps[#takenProps + 1] = cls; taken[cls:GetAddress()] = true; names[#names + 1] = nameOf(cls) end
     end
+    for _, cls in ipairs(listed) do
+        if homeless(cls) and not isBase(cls, all) then takenProps[#takenProps + 1] = cls; taken[cls:GetAddress()] = true; names[#names + 1] = nameOf(cls) end
+    end
     table.sort(names)
     if #names > 0 then log("palette: props taken out of the editor (" .. #names .. "): " .. table.concat(names, ", ")) end
     return takenProps
 end
+-- A class's path ("/Game/....BP_Cloth11_C"), as the variants table names it.
+local function pathOf(cls) return (cls:GetFullName():gsub("^%S+%s+", "")) end
 -- Adds the classes of the category shown (its theme and search too) to the list the game made; blocks also by their
 -- own category, as the game lists blocks.
 local function offer(w, classes, out, focus, ownCategory)
@@ -164,9 +191,11 @@ local function offer(w, classes, out, focus, ownCategory)
     local n = 0
     for _, cls in ipairs(classes) do
         local category = {}
-        w:IsPropOrStructureInCategory(cls, category)
+        if not ownCategory and homeless(cls) then   -- (in Common, by the theme too)
+            category.IsInCategory = tonumber(w.SelectedPropCategory) == 0 and not (theme and not inTheme(cls))
+        else w:IsPropOrStructureInCategory(cls, category) end
         if category.IsInCategory and (not ownCategory or cls:GetCDO().PropCategory == w.SelectedPropCategory)
-            and nameOf(cls):lower():find(search, 1, true) then
+            and (nameOf(cls):lower():find(search, 1, true) or shownName(cls):lower():find(search, 1, true)) then
             local result = {}
             w.TileViewManager:GetPropButtonData(0, true, false, cls, w, {}, result)
             items[#items + 1] = result.Data; flags[#flags + 1] = false; n = n + 1
@@ -185,8 +214,13 @@ R.post(PALETTE .. "GetStructureTileViewDatas", function(w, out, focus)
     for _, cls in ipairs(R.values(w.StructureClasses)) do
         if R.valid(cls) then all[#all + 1] = cls end
     end
+    local offered = {}   -- (class path -> true: the blocks the game offers)
     for _, cls in ipairs(all) do
-        if cls:GetCDO().Placable == false and not isBase(cls, all) then
+        if cls:GetCDO().Placable ~= false then offered[pathOf(cls)] = true end
+    end
+    for _, cls in ipairs(all) do
+        local same = variants[pathOf(cls)]
+        if cls:GetCDO().Placable == false and not isBase(cls, all) and not (same and offered[same]) then
             blocks[#blocks + 1] = cls
             if not taken[cls:GetAddress()] then taken[cls:GetAddress()] = true; log("palette: block taken out of the editor: " .. nameOf(cls)) end
         end
@@ -214,7 +248,7 @@ R.post(BUTTON .. "GetTooltip", function(button, out)
     local cls = takenOf(button)
     local tooltip = cls and R.valid(out:get())
     if not tooltip then return end
-    tooltip.Name:SetText(FText(nameOf(cls)))
+    tooltip.Name:SetText(FText(shownName(cls)))
     tooltip.Description:SetText(FText("Taken out of the editor by the game; maps still hold it"))
 end)
 
@@ -236,8 +270,8 @@ end
 local told = {}
 R.post(PALETTE .. "IsPropOrStructureInCategory", function(w, cls, out)
     if not (R.valid(cls) and out:get()) then return end
-    -- (a theme narrows the category's own list)
-    if theme and not inTheme(cls) then return out:set(false) end
+    -- (a theme narrows the category's own list - a prop tab's)
+    if theme and propTab(w) and not inTheme(cls) then return out:set(false) end
     local path = cls:GetFullName()
     if (path:find("/SecretProps/", 1, true) or path:find("/EventProps/", 1, true)) and not told[path] then
         told[path] = true
@@ -280,5 +314,13 @@ R.post(PALETTE .. "Construct", function(w)
     ours[head:GetAddress()] = true
     head.Slot:SetVerticalAlignment(2)
     palettes[row:GetAddress()] = { widget = w, set = set, head = head }
+    head:SetVisibility(propTab(w) and 0 or 1)   -- (0 Visible, 1 Collapsed)
+end)
+-- (the button is there on the prop tabs only)
+R.post(PALETTE .. "UpdateSelectedCategoryButton", function(w)
+    for _, p in pairs(palettes) do
+        local head = R.valid(p.head)
+        if head and R.valid(p.widget) and p.widget:GetAddress() == w:GetAddress() then head:SetVisibility(propTab(w) and 0 or 1) end
+    end
 end)
 end

@@ -88,6 +88,7 @@ do
     assert(said[#said] == 'View: hitboxes' and kinds() == 'line:box:1 mesh:own', 'hitboxes: lines, a mesh that is its own hitbox as its copy - ' .. kinds())
     assert(drawn[1].on == box and drawn[1].width > 0 and not drawn[1].size and drawn[2].on == own,
         'the lines and copies are fastened to their parts, of their size in the level (the engine moves them)')
+    assert(drawn[2].wire and not drawn[1].wire, 'a mesh that is its own hitbox: its triangles\' edges (Anium 12-09: "some outlines")')
     waiting = true
     assert(frame() == true, 'a drawing waiting for its shape: the step runs again next frame')
     waiting = false
@@ -110,6 +111,14 @@ do
     changed({}, true)
     frame()
     assert(searches == 4, 'objects came or went: searched again')
+    -- (Anium 12-09: in a playtest they were "completely random" - the nearest where the view was switched on)
+    local cam = {X = 0, Y = 0, Z = 0}
+    pc.PlayerCameraManager.GetCameraLocation = function() return cam end
+    assert(frame() == true and searches == 4, 'the nearest ones shown: the step runs each frame, nothing searched while the camera stays')
+    cam = {X = 150, Y = 0, Z = 0}; frame()
+    assert(searches == 4, 'a small move: the same ones')
+    cam = {X = 300, Y = 0, Z = 0}; frame()
+    assert(searches == 6, 'the camera went 3 m: the nearest found again where it is')
     step(); frame()
     assert(said[#said] == 'View: normal' and cleared == 1 and #drawn == 0, 'then none')
     print('PASS hitbox view: hitboxes, then every mesh see-through, then none')
@@ -156,8 +165,13 @@ do
     local posts, keys, frames, said, logs = {}, {}, {}, {}, {}
     local function obj(t) t.GetAddress = function() return t end; return t end
     local function prop(name, simulating)
-        local p = obj({name = name, frozen = false, Mesh = game.stub(MESHCOMP, {IsSimulatingPhysics = function() return simulating end})})
-        p.UpdateFromFrozenState = function(self) self.frozen = true end
+        local mesh = {move = {X = 100, Y = 0, Z = -50}, turn = {X = 0, Y = 0, Z = 90}, IsSimulatingPhysics = function() return simulating end}
+        function mesh:GetPhysicsLinearVelocity() return self.move end
+        function mesh:GetPhysicsAngularVelocityInDegrees() return self.turn end
+        function mesh:SetPhysicsLinearVelocity(v, add) assert(add == false); self.move = v end
+        function mesh:SetPhysicsAngularVelocityInDegrees(v, add) assert(add == false); self.turn = v end
+        local p = obj({name = name, frozen = false, Mesh = game.stub(MESHCOMP, mesh)})
+        p.UpdateFromFrozenState = function(self) self.frozen = true; self.Mesh.move = {X = 0, Y = 0, Z = 0}; self.Mesh.turn = {X = 0, Y = 0, Z = 0} end
         p.UpdateFreezeStatus = function(self, ignore) assert(ignore == false); self.frozen = false end
         p.GetClass = function() return game.stub('/Script/CoreUObject.Class', {GetFullName = function() return 'BlueprintGeneratedClass /Game/Props/B_' .. name .. '.B_' .. name .. '_C' end}) end
         return game.stub('/Game/Blueprints/Props/Bases/B_StaticMeshProp.B_StaticMeshProp_C', p)
@@ -201,6 +215,8 @@ do
     assert(mine.frozen, 'a prop a witch leaves stops too')
     keys['anium.physics'].fn()
     assert(not crate.frozen and not barrel.frozen and not mine.frozen, 'again: they go on as the playtest sets them')
+    assert(crate.Mesh.move.X == 100 and crate.Mesh.move.Z == -50 and crate.Mesh.turn.Z == 90,
+        'each goes on as it moved when stopped (Anium 12-09: "props do not keep their velocity")')
     host = false
     keys['anium.physics'].fn()
     assert(not crate.frozen and said[#said]:find('host'), 'a guest is told, nothing changes')

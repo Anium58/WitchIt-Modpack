@@ -9,6 +9,15 @@
 -- A layout level's plain static meshes (a Christmas tree, lamp holders, lanterns: Anium 04.12 "event layouts place only
 -- props") are no blocks the editor saves: each becomes the game's block that shows the same mesh (structures: mesh ->
 -- block, from the game's blocks, tooling/layout_structures.py), at its place; a mesh no block shows is left out and said.
+-- Garlands (user 12-17: "can we load it ourselves in Creative" - "yes, agreed"): a layout's cables and paper lanterns
+-- (B_Cable, B_SmallLanternPaper) are no objects a map can save. The layout's levels stay loaded instead, and the map
+-- keeps which layout it took (its record anium.layout_garlands, optional: a map plays without it, with no garlands).
+-- The host tells every machine which layout the map has (the net state topic of the same name: a guest joining later
+-- gets it too - a guest's engine does not follow the host's level streaming, live VM1 17.12), and each loads that
+-- layout's levels itself and takes out of them what the map holds as its own (the copied objects): only the garlands
+-- stay. The game itself
+-- loads no layout level on a Creative or a saved map: one there is the map's. The garlands go all together, with the
+-- layout's levels, as another map or Clear Map comes; one by one they are not editable.
 return function(R, C, WK, STRUCTURES)
     local U, K = R.packages.UIKit, R.packages.MapKit
     local GS = StaticFindObject('/Script/Engine.Default__GameplayStatics')
@@ -18,6 +27,13 @@ return function(R, C, WK, STRUCTURES)
     local PICKER = 'B_RandomPropLayoutPicker_C'
     local text = R.text
     local picked = {}   -- the choice per map file, this game: 'own', or event * 100 + layout; none is Empty
+    local GARLANDS = {B_Cable_C = true, B_SmallLanternPaper_C = true}
+    local ID, VERSION = 'anium.layout_garlands', 1
+    local TOPIC = ID   -- (the net state topic: which layout's garlands the map shows)
+    local kept   -- the layout whose garlands the map shows: {file, key, index, levels}
+    K.module(ID, {optional = true, save = function()
+        if kept then return VERSION, R.json.encode({file = kept.file, key = kept.key, index = kept.index}) end
+    end})
 
     local function featured(map) return map[K.MAP.builtin] == true end
     -- An event's name as the game spells it (the enum's display name: "ChineseNewYear" -> "Chinese New Year").
@@ -120,19 +136,53 @@ return function(R, C, WK, STRUCTURES)
     -- (asked to load and show: they come in over the next frames - waiting for them at once stuck the game's loading,
     -- live VM2 11-30 "Loading is stuck, flush will never finish")
     local streaming   -- {job, levels, count}: the layout's levels asked for
-    local function start(s)
-        local job = waiting
-        waiting = nil
+    local copy   -- (below: the layout's objects copied, or its garlands kept)
+    local function start(s, job)
         local found, count = levels(s, job)
         if #found == 0 then R.log('CreativeTools', 'Layout %d of event %d on %s: its level is not in this world', job.index, job.key, job.file); return end
         for _, level in ipairs(found) do level:SetShouldBeLoaded(true); level:SetShouldBeVisible(true) end
-        streaming = {job = job, levels = found, count = count, pc = s.pc, world = s.world}
+        streaming = {job = job, levels = found, count = count, pc = s.pc, world = s.world, keep = job.keep}
+        -- (a level already in - loaded again with the map, or not let go yet - brings no actor in: its being shown is
+        -- waited for itself, frame by frame until it is)
+        local st = streaming
+        local function wait()
+            if streaming ~= st then return end
+            for _, level in ipairs(st.levels) do if not level:IsLevelVisible() then return R.next_frame(wait) end end
+            copy()
+        end
+        R.next_frame(wait)
         R.log('CreativeTools', 'Layout %d of event %d on %s: %d of %d level(s) asked to load', job.index, job.key, job.file, #found, count)
     end
-    local function copy()
+    -- What a layout level holds that the map holds as its own (copy() copies it): the props and blocks, and the plain
+    -- meshes a block shows (structures).
+    local function copied(a)
+        for _, kind in ipairs(KINDS) do if a:IsA(WK.class(kind)) then return true end end
+        local mesh = a:IsA(WK.class('/Script/Engine.StaticMeshActor')) and R.valid(a.StaticMeshComponent.StaticMesh)
+        return mesh and STRUCTURES[mesh:GetFullName():match('^%S+ (.+)$')] ~= nil or false
+    end
+    -- The map's layout levels kept (copied, or loaded again with the map): they keep their garlands only.
+    local function keep(st)
+        kept = {file = st.job.file, key = st.job.key, index = st.job.index, levels = st.levels}
+        local inside, n = {}, 0
+        for _, level in ipairs(st.levels) do
+            local loaded = R.valid(level:GetLoadedLevel())
+            if loaded then inside[tostring(loaded:GetAddress())] = true end
+        end
+        local found = {}
+        GS:GetAllActorsOfClass(st.world, WK.class('/Script/Engine.Actor'), found)
+        for _, a in ipairs(found) do
+            a = R.valid(a)
+            local outer = a and a:GetOuter()
+            if outer and inside[tostring(outer:GetAddress())] and copied(a) then a:K2_DestroyActor(); n = n + 1 end
+        end
+        R.log('CreativeTools', 'Layout garlands on %s: the layout\'s levels kept, %d of their objects taken out (the map\'s own)', st.job.file, n)
+    end
+    copy = function()
         local st = streaming
+        if not st then return end
         for _, level in ipairs(st.levels) do if not level:IsLevelVisible() then return end end
         streaming = nil
+        if st.keep then return keep(st) end
         -- (a level's own list of actors is not the game's to read here: the kinds' actors, those whose outer is one of
         -- the layout's levels)
         local inside = {}
@@ -173,8 +223,9 @@ return function(R, C, WK, STRUCTURES)
         local left = {}
         for name, n in pairs(missing) do left[#left + 1] = name .. ' x' .. n end
         table.sort(left)
-        for _, level in ipairs(st.levels) do level:SetShouldBeVisible(false); level:SetShouldBeLoaded(false) end
-        R.log('CreativeTools', 'Layout on %s: %d objects in its level(s), %d copied, %d meshes to place as blocks%s; the levels let go',
+        keep(st)
+        C.net.publish(TOPIC, {file = st.job.file, key = st.job.key, index = st.job.index})
+        R.log('CreativeTools', 'Layout on %s: %d objects in its level(s), %d copied, %d meshes to place as blocks%s; the levels kept for their garlands',
             st.job.file, #list, made, #wanted, #left > 0 and (' (no block for: ' .. table.concat(left, ', ') .. ')') or '')
         local waiting = #classes
         local function place()
@@ -203,7 +254,7 @@ return function(R, C, WK, STRUCTURES)
     local begun = false
     local function check()
         local s = C.session()
-        if waiting and begun and s.world and s.pc then R.call(start, s) end
+        if waiting and begun and s.world and s.pc then local job = waiting; waiting = nil; R.call(start, s, job) end
     end
     R.on('actor_begin', function(actor)
         actor = R.valid(actor); if not actor then return end
@@ -218,5 +269,26 @@ return function(R, C, WK, STRUCTURES)
         check()
     end)
     C.on_session(check)
-    R.on('world_end', function() roles, waiting, begun, streaming = {}, nil, false, nil; if cancel then cancel(); cancel = nil end end)
+    -- Which layout's garlands the map shows, the same on every machine: the host says it as a map loads (or Clear Map:
+    -- none) and as a new map takes a layout; every machine lets the levels of the one before go and loads this one's.
+    local function same(a, b) return a and b and a.file == b.file and a.key == b.key and a.index == b.index end
+    C.net.watch(TOPIC, function(job)
+        if kept and not same(kept, job) then
+            for _, level in ipairs(kept.levels) do if R.valid(level) then level:SetShouldBeVisible(false); level:SetShouldBeLoaded(false) end end
+            kept = nil
+        end
+        if not job or same(kept, job) or (streaming and same(streaming.job, job)) then return end
+        local function go()
+            local s = C.session()
+            if s.world and s.pc then R.call(start, s, {file = job.file, key = job.key, index = job.index, keep = true})
+            else R.after(500, go) end
+        end
+        go()
+    end)
+    K.on_load(function(records)
+        if not C.owns() then return end
+        local r = records[ID]
+        C.net.publish(TOPIC, r and R.json.decode(r.data) or false)
+    end)
+    R.on('world_end', function() roles, waiting, begun, streaming, kept = {}, nil, false, nil, nil; if cancel then cancel(); cancel = nil end end)
 end

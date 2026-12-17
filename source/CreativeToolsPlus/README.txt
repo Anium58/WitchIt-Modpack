@@ -103,6 +103,8 @@ Pages
   The game's prop palette (left): every prop can be placed - secret and event props not unlocked yet show
                   dimmed, as the game shows locked props. "Theme" beside the search: props by what they
                   are (music, fireworks, food, Halloween ...) from every category; a category button goes back.
+                  Objects the game took out of the editor are offered too, with a black frame - but not a block
+                  that is another offered block with one of its own materials (cloths, posters, ground tiles ...).
   Measure         selection size, distance between two objects or two clicked points.
   Colours         lights selected: light colour; nothing selected: fog / fog light / sun / sky colour.
   Options         marker size, 3D balls, game size limits, group selection, explorer pictures.

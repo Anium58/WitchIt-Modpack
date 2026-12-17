@@ -81,7 +81,8 @@ R.finally=R.finally or function(fn,after,...) local r=table.pack(xpcall(fn,debug
 R.call=R.call or function(fn,...) local ok,v=pcall(fn,...) if ok then return v end;errors[#errors+1]=tostring(v) end
 R.valid=R.valid or function(v) if v~=nil and (type(v)~='table' or v.IsValid==nil or v:IsValid()) then return v end end
 local world=made('/Script/Engine.World');world.GetAddress=function() return 1 end
-local Core={session=function() return {mode='creative',is_creative=true,pc=pc,world=world,is_playtest=false} end}
+local Core={session=function() return {mode='creative',is_creative=true,pc=pc,world=world,is_playtest=false} end,
+    net={watch=function() end,publish=function() end},owns=function() return true end}
 function Core.on_session(fn) fn(Core.session()) end
 -- (as Core's C.owns: this machine runs the level - Creative alone or its host)
 function Core.owns(s) return (s or Core.session()).role~='client' end

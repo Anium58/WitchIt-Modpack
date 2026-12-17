@@ -95,7 +95,15 @@ local function trigger(class,label)
 end
 local function stopAll()
     for _,a in ipairs(R.find_all(IMP.."Sabotage/SabotageActors/B_SabotageActor.B_SabotageActor_C")) do if a:HasAuthority() then a:Stop() end end
-    for _,p in ipairs(R.find_all(P.D.class("B_SabotagePortal"))) do p:StopPortal() end
+    -- (the portal stops one rune panel at a time: StopPortal(Index) takes it out of ActiveIndices, the last one ends it -
+    -- 09.12 your report: called without one, "Stop all" failed)
+    for _,p in ipairs(R.find_all(P.D.class("B_SabotagePortal"))) do
+        if p:HasAuthority() then
+            local active={}
+            p.ActiveIndices:ForEach(function(_,v) table.insert(active,v:get()) end)
+            for _,i in ipairs(active) do p:StopPortal(i) end
+        end
+    end
     for _,b in ipairs(R.find_all(P.D.class("B_SabotageBomb"))) do b:StopBomb() end
 end
 local function logState()

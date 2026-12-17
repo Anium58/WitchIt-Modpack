@@ -1,7 +1,8 @@
 -- Creative Tools in a playtest (user 22.11, from the talk with Anium):
 -- * Pause physics (TODO 307): every prop stops where it is - its physics off, as the game freezes a prop
 --   (UpdateFromFrozenState) - except the props players control; again it lets them go as the game's playtest
---   sets them (UpdateFreezeStatus). A prop a witch leaves while it is on stops too. The host's: physics is its.
+--   sets them (UpdateFreezeStatus), each going on as it moved when stopped (its speed and spin kept). A prop a witch
+--   leaves while it is on stops too. The host's: physics is its.
 --   A row of the game's menu in a playtest (user 24.11: "pause physics - a button in the menu"), and its key.
 -- * Prop to map (TODO 311): as a prop, the key (K: keep) keeps that prop's exact place, turn and size; when the playtest
 --   ends - the game then loads the map as it was before the playtest (EndPlayTest: its autosave), so nothing
@@ -27,17 +28,34 @@ return function(X)
         return set
     end
 
-    local paused   -- the props this pause stopped (nil: physics runs)
+    local paused   -- the props this pause stopped, each with its motion then (nil: physics runs)
+    local NONE = FName("None")
     local function stop(prop)
+        -- (its motion kept: the pause goes on where it stopped - Anium 12-09: "props do not keep their velocity")
+        local mesh = prop.Mesh
+        paused[#paused + 1] = { prop = prop, move = mesh:GetPhysicsLinearVelocity(NONE),
+            turn = mesh:GetPhysicsAngularVelocityInDegrees(NONE) }
         prop:UpdateFromFrozenState()
-        paused[#paused + 1] = prop
+    end
+    -- The motion back, once the game simulates the prop again (it may do so a frame later).
+    local function resume(p, tries)
+        if not R.valid(p.prop) then return end
+        local mesh = p.prop.Mesh
+        if not mesh:IsSimulatingPhysics(NONE) then
+            if tries > 0 then R.next_frame(function() resume(p, tries - 1) end) end
+            return
+        end
+        mesh:SetPhysicsLinearVelocity(p.move, false, NONE)
+        mesh:SetPhysicsAngularVelocityInDegrees(p.turn, false, NONE)
     end
     local function physics()
         local why = refused("Pause physics")
         if why then return say(why) end
         if paused then
             local n = 0
-            for _, prop in ipairs(paused) do if R.valid(prop) then prop:UpdateFreezeStatus(false); n = n + 1 end end
+            for _, p in ipairs(paused) do
+                if R.valid(p.prop) then p.prop:UpdateFreezeStatus(false); resume(p, 3); n = n + 1 end
+            end
             paused = nil
             log("Physics resumed: " .. n .. " props")
             return say("Physics on", true)

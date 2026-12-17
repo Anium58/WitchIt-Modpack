@@ -9,11 +9,12 @@ local R = {post = function(p, f) hooks[p] = f end, valid = function(v) return v 
 local function class(name, o)
     o = o or {}
     local c = {name = name, cdo = game.stub({'/Game/Blueprints/Props/Bases/B_StaticMeshProp.B_StaticMeshProp_C',
-        '/Game/Blueprints/StaticProps/Placeable/BP_PlaceableActor.BP_PlaceableActor_C'}, {PropCategory = o.category or 0, Placable = o.placable})}
+        '/Game/Blueprints/StaticProps/Placeable/BP_PlaceableActor.BP_PlaceableActor_C'}, {PropCategory = o.category or 0, Placable = o.placable,
+        Name = o.title and {ToString = function() return o.title end}})}
     function c:GetFName() return {ToString = function() return name end} end
     function c:GetAddress() return name end
     function c:GetCDO() return self.cdo end
-    function c:IsChildOf(other) return self == other or (o.parent ~= nil and o.parent:IsChildOf(other)) end
+    function c:IsChildOf(other) return self == other or other == 'placeable' and o.title ~= nil or (o.parent ~= nil and o.parent:IsChildOf(other)) end
     function c:GetFullName() return 'BlueprintGeneratedClass /Game/Blueprints/Props/' .. name .. '.' .. name end
     return game.stub('/Script/CoreUObject.Class', c)
 end
@@ -21,16 +22,17 @@ local base = class('B_PropBase')
 local barrel = class('B_Barrel_C', {parent = base})
 local drum = class('B_Drum_C', {parent = base, category = 0})
 local relic = class('B_Relic_C', {parent = base, category = 1})
-local classes = {B_PropBase = base, B_Barrel = barrel, B_Drum = drum, B_Relic = relic}
+local key = class('B_Key_C', {parent = base, category = 4})   -- (listed by the server, of the Unused category: no tab)
+local classes = {B_PropBase = base, B_Barrel = barrel, B_Drum = drum, B_Relic = relic, B_Key = key}
 local PROPCLASS = 'Class_4_611E99DA4E6513266E917FAD31BAF571'
-local gameInstance = game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C', {ServerStatManager = {PropDatas = {ForEach = function(_, fn) fn(1, {get = function() return {[PROPCLASS] = barrel} end}) end}}})
+local gameInstance = game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C', {ServerStatManager = {PropDatas = {ForEach = function(_, fn) fn(1, {get = function() return {[PROPCLASS] = barrel} end}); fn(2, {get = function() return {[PROPCLASS] = key} end}) end}}})
 R.find = function() return gameInstance end
 local ksl = {}
 local KSL = '/Script/Engine.KismetSystemLibrary'
 function ksl:GetPrimaryAssetIdFromClass(c) return {PrimaryAssetName = {ToString = function() return (c.name:gsub('_C$', '')) end}} end
 function ksl:GetPrimaryAssetIdList(t, out)
     assert(t.Name == 'Prop', 'the game\'s prop asset ids')
-    for _, n in ipairs({'B_PropBase', 'B_Barrel', 'B_Drum', 'B_Relic'}) do
+    for _, n in ipairs({'B_PropBase', 'B_Barrel', 'B_Drum', 'B_Relic', 'B_Key'}) do
         out[#out + 1] = {get = function() return {PrimaryAssetName = {ToString = function() return n end}, n = n} end}
     end
 end
@@ -48,8 +50,12 @@ local BUTTONCLASS = game.stub('/Script/CoreUObject.Class', {})
 StaticFindObject = function(p)
     if p == '/Script/Engine.Default__KismetSystemLibrary' then return ksl end
     if p == '/Game/UserInterface/PropCollection/WB_PropButton.WB_PropButton_C' then return BUTTONCLASS end
+    if p == '/Game/Blueprints/StaticProps/Placeable/BP_PlaceableActor.BP_PlaceableActor_C' then return 'placeable' end
 end
-dofile('candidate/anium/CreativeToolsPlus/Scripts/palette.lua')(R, {}, function(m) logs[#logs + 1] = m end, function() end)
+local P = '/Game/Blueprints/Props/'
+local variants = {[P .. 'BP_Cloth11_C.BP_Cloth11_C'] = P .. 'BP_Cloth01_C.BP_Cloth01_C',
+    [P .. 'BP_Cloth12_C.BP_Cloth12_C'] = P .. 'BP_Cloth02_C.BP_Cloth02_C'}
+dofile('candidate/anium/CreativeToolsPlus/Scripts/palette.lua')(R, {}, function(m) logs[#logs + 1] = m end, function() end, variants)
 assert(said['/Game/Materials/M_Grayscale.M_Grayscale'], 'the grey material is said as the palette starts, never loaded at its use')
 
 local PALETTE = '/Game/Blueprints/Gamemodes/CreativeMode/WB_PropCollectionWidgetCreative.WB_PropCollectionWidgetCreative_C:'
@@ -74,11 +80,15 @@ local w = palette(0)
 local out, focus = list({'game item'})
 hooks[PALETTE .. 'GetPropTileViewDatas'](w, out, focus)
 local got = out:get()
-assert(#got == 3 and got[1] == 'game item', 'the game\'s own list stays, the taken-out props after it')
+assert(#got == 4 and got[1] == 'game item', 'the game\'s own list stays, the taken-out props after it')
 assert(got[2].StructureClass == drum and got[3].StructureClass == relic, 'the props the server\'s list lacks, not their base')
-assert(#focus:get() == 2 and w.CurrentCategoryPropsCount == 7, 'counted as the game counts')
+assert(got[4].StructureClass == key, 'a listed prop of a category no tab shows, in Common (Anium 12-09: the key)')
+assert(#focus:get() == 3 and w.CurrentCategoryPropsCount == 8, 'counted as the game counts')
 assert(#loads == 3, 'only the classes the list lacks are loaded')
-assert(logs[1]:find('(2): Drum, Relic', 1, true), 'the taken-out props are named in the log once')
+assert(logs[1]:find('(3): Drum, Key, Relic', 1, true), 'the taken-out props are named in the log once')
+local s3, f3 = list()
+hooks[PALETTE .. 'GetPropTileViewDatas'](palette(1), s3, f3)
+for _, item in ipairs(s3:get()) do assert(item.StructureClass ~= key, 'the key in Common only') end
 -- found once: a second list loads nothing more
 hooks[PALETTE .. 'GetPropTileViewDatas'](palette(0), list())
 assert(#loads == 3 and #logs == 1, 'found once')
@@ -92,11 +102,20 @@ local utilityBase = class('BP_BaseUtilityPlaceable_C', {placable = false, catego
 local doorBase = class('BP_UtilityDoor_C', {parent = utilityBase, placable = false, category = 5})
 local wall = class('BP_OldWall_C', {placable = false, category = 6})
 local sign = class('BP_Sign_C', {placable = true, category = 6})
-local gate = class('BP_SaloonDoors_C', {parent = doorBase, placable = false, category = 5})
-local wb = palette(6); wb.StructureClasses = {utilityBase, doorBase, wall, sign, gate}
+local gate = class('BP_SaloonDoors_C', {parent = doorBase, placable = false, category = 5, title = 'Saloon Doors'})
+-- (user 12-16: a taken-out block that is an offered block with one of its own materials is left out; one whose
+-- block is taken out too stays)
+local cloth01 = class('BP_Cloth01_C', {placable = true, category = 6})
+local cloth11 = class('BP_Cloth11_C', {placable = false, category = 6})
+local cloth02 = class('BP_Cloth02_C', {placable = false, category = 6})
+local cloth12 = class('BP_Cloth12_C', {placable = false, category = 6})
+local wb = palette(6); wb.StructureClasses = {utilityBase, doorBase, wall, sign, gate, cloth01, cloth11, cloth02, cloth12}
 local bo, bf = list()
 hooks[PALETTE .. 'GetStructureTileViewDatas'](wb, bo, bf)
-assert(#bo:get() == 1 and bo:get()[1].StructureClass == wall, 'a block no longer Placable, in its own category')
+local shown = {}
+for _, item in ipairs(bo:get()) do shown[item.StructureClass.name] = true end
+assert(#bo:get() == 3 and shown.BP_OldWall_C and shown.BP_Cloth02_C and shown.BP_Cloth12_C,
+    'a block no longer Placable, in its own category; not one that is an offered block with its material')
 local wu = palette(5); wu.StructureClasses = {utilityBase, doorBase, wall, sign, gate}
 local uo, uf = list()
 hooks[PALETTE .. 'GetStructureTileViewDatas'](wu, uo, uf)
@@ -119,4 +138,11 @@ local tip = {Name = game.stub('/Script/UMG.TextBlock', {SetText = function(self,
     Description = game.stub('/Script/UMG.TextBlock', {SetText = function(self, t) self.t = t end})}
 hooks['/Game/UserInterface/PropCollection/WB_PropButton.WB_PropButton_C:GetTooltip'](b1, {get = function() return tip end})
 assert(tip.Name.t == 'Drum' and tip.Description.t ~= nil, 'its name in the tooltip')
+local b3 = button(gate)
+hooks['/Game/UserInterface/PropCollection/WB_PropButton.WB_PropButton_C:GetTooltip'](b3, {get = function() return tip end})
+assert(tip.Name.t == 'Saloon Doors', 'a block\'s own name, not its class (Anium 12-09: BP_SaloonDoors)')
+local so, sf = list()
+local ws = palette(5, 'saloon d'); ws.StructureClasses = {gate}
+hooks[PALETTE .. 'GetStructureTileViewDatas'](ws, so, sf)
+assert(#so:get() == 1, 'found by its own name too')
 print('PASS Creative Tools palette: objects taken out of the editor are offered with a black frame')

@@ -45,6 +45,8 @@ local DEF = {
     whole = false,
     copies = 3, arc = 360, ringRise = 0, ringGrow = 0, ringTurn = true, ringAt = "object", mirrorAt = "next",
     offX = 2, offY = 0, offZ = 0, turn = 0, tiltY = 0, tiltX = 0, chain = false,
+    -- (the turn point's own turn in the object's axes: the step is the first copy's gizmo relative to it - user 09.12)
+    pivotYaw = 0, pivotPitch = 0, pivotRoll = 0,
     -- Copies' mode: the ONE place it is kept (audit 11-20: it was in six) - example, numbers, circle,
     -- spiral, line or mirror; repeat/curve/mirror and the page are derived from it
     copyMode = "example",
@@ -64,7 +66,7 @@ dofile(scripts .. "layouts.lua")(R, Core, R.packages.WorldKit, dofile(scripts ..
 local PK = dofile(scripts .. "picker.lua")(R, Core, R.packages.UIKit, R.packages.UIKit.parts, SET)
 -- The game's prop palette: every prop placeable, locked ones dimmed; themes beside the search (palette.lua).
 dofile(scripts .. "palette.lua")(R, Kit, function(msg) R.log("CreativeTools", "%s", tostring(msg)) end,
-    icon)
+    icon, dofile(scripts .. "variants.lua"))
 local stale = true   -- the view (screen dots, gizmo points, texts) is computed again in the next frame step
 local wake           -- (further down) the frame step runs again (WorldKit's loop for the editors)
 local function touch() stale = true; if wake then wake() end end
@@ -1137,18 +1139,34 @@ on("Snap").handles = function(add, pc, sel)
         if get("whole") and #sel > 1 then cw, hit = PL.snapTargetGroup(pc, sel, false) else cw, hit = PL.snapTarget(pc, sel[1], false) end
         pos = hit and v3(hit.x, hit.y, hit.z) or vadd(cw, vmul(PL.DROP.way((#sel == 1 or not get("whole")) and sel[1] or nil), 100))
     end
-    add({ id = "landing", label = "landing point", pos = pos,
+    add({ id = "landing", label = "landing point", colour = WK.GIZMO_SECOND, pos = pos,
         move = function(np) local was = S.snapGoal; S.snapGoal = v3(np.X, np.Y, np.Z); if not was then S.gzRebuild = true end end })
 end
 on("Copies").handles = function(add, pc, sel)
     if get("copyMode") ~= "numbers" then return end
-    contactHandle(add, sel, "turn point", true)
     if #sel == 0 then return end
     local base = (#sel > 1 and not get("whole")) and { sel[1] } or sel
     local c = PL.copiesPivot(base)
     local off = v3(num(get("offX")) * 100, num(get("offY")) * 100, num(get("offZ")) * 100)
     local Q = mFromRot({ Pitch = num(get("tiltY")), Yaw = num(get("turn")), Roll = num(get("tiltX")) })
     local R1 = mFromRot(getRot(base[1]))
+    -- Two gizmos, the step is the second relative to the first (user 09.12: "the diff between these gizmos sets the
+    -- transform"; the first turns too): the turn point (A, turned QA in the object's axes) and the first copy (B, turned
+    -- QB = step * QA). Turning A keeps B where it is (the step changes), turning B sets the step.
+    local QA = mFromRot({ Pitch = num(get("pivotPitch")), Yaw = num(get("pivotYaw")), Roll = num(get("pivotRoll")) })
+    contactHandle(function(h)
+        if h.id == "contact" then
+            h.frame = mToRot(mMul(R1, QA))
+            h.turn = function(r)
+                local QB = mMul(Q, QA)
+                local nA = mMul(mT(R1), mFromRot(r))
+                local a = mToRot(nA)
+                set("pivotYaw", r2(a.Yaw, 2)); set("pivotPitch", r2(a.Pitch, 2)); set("pivotRoll", r2(a.Roll, 2))
+                stepRotSet(mToRot(mMul(QB, mT(nA))))
+            end
+        end
+        add(h)
+    end, sel, "turn point", true)
     -- offset + turn are in the object's own axes (both modes)
     -- (the first copy's gizmo sticks to the 26 points of the object's box too, as the turn point does - user 04.12: two
     -- gizmos, the step is what lies between them, each aligned to the 26 points; Shift held: free)
@@ -1172,15 +1190,15 @@ on("Copies").handles = function(add, pc, sel)
         for _, p in ipairs(POINTS26) do if f == p then return vadd(gc, vmul3(h, p)) end end
         return np
     end
-    add({ id = "copy1", label = "first copy", pos = vadd(c, mApply(R1, off)), frame = mToRot(mMul(R1, Q)), axes = getRot(base[1]),
+    add({ id = "copy1", label = "first copy", colour = WK.GIZMO_SECOND, pos = vadd(c, mApply(R1, off)), frame = mToRot(mMul(mMul(R1, Q), QA)), axes = getRot(base[1]),
         move = function(np) np = onPoint(np); local o = mApply(mT(R1), vsub(np, c)); set("offX", r2(o.X / 100, 3)); set("offY", r2(o.Y / 100, 3)); set("offZ", r2(o.Z / 100, 3)) end,
-        turn = function(r) stepRotSet(mToRot(mMul(mT(R1), mFromRot(r)))) end })
+        turn = function(r) stepRotSet(mToRot(mMul(mMul(mT(R1), mFromRot(r)), mT(QA)))) end })
 end
 on("Measure").handles = function(add)
     for _, k in ipairs({ "a", "b" }) do
         local q = S.measure[k]
         if q then
-            add({ id = "m" .. k, label = "point " .. k, pos = v3(q.x, q.y, q.z),
+            add({ id = "m" .. k, label = "point " .. k, colour = k == "b" and WK.GIZMO_SECOND or nil, pos = v3(q.x, q.y, q.z),
                 move = function(np) S.measure[k] = { x = np.X, y = np.Y, z = np.Z } end })
         end
     end
@@ -1398,6 +1416,75 @@ end
 -- The game's key hints at the bottom right of Creative, hidden with the setting (user 11-20): made
 -- see-through (their visibility is the screen's own, set again as its mode changes), on the screen's
 -- making and on the setting's change.
+-- The mods' shortcuts are told where the game's are (user 12-16, Anium 12-09 "the shortcuts should be noted somewhere
+-- directly in creative"): a line "Mod shortcuts" with the key of the key help (UIKit: the shortcuts that work here)
+-- at the top of the game's hints, made as the game's own lines are (its text and key icons, as the screenshot line
+-- has them), hidden with them.
+local MOD_HINT = "ModShortcutsHint"
+local function modHint(h, col, icon, panel)
+    local sample, row
+    local function find(w)
+        if not R.valid(w) then return end
+        local name = w:GetFName():ToString()
+        if name == "ScreenshotHorizontalBox" then sample = w elseif name == MOD_HINT then row = w end
+        if w:IsA(panel) then for _, c in ipairs(R.values(w:GetAllChildren())) do find(R.valid(c)) end end
+    end
+    find(R.valid(h.WidgetTree.RootWidget))
+    if not sample then return log("Mod shortcuts line: no screenshot line to make it as") end
+    local text, iconClass = StaticFindObject("/Script/UMG.TextBlock"), R.asset("/Game/UserInterface/ControllerIcons/WB_ControllerIcon.WB_ControllerIcon_C")
+    if row then row:ClearChildren() else
+        row = StaticConstructObject(StaticFindObject("/Script/UMG.HorizontalBox"), h.WidgetTree, FName(MOD_HINT))
+        -- (at the top of the hints: after the mode's icon, the game's lines after it again)
+        local kids = R.values(col:GetAllChildren())
+        local slot = col:AddChildToVerticalBox(row)
+        local first = R.valid(kids[1])
+        if first and first.Slot then
+            slot:SetHorizontalAlignment(first.Slot.HorizontalAlignment); slot:SetPadding(first.Slot.Padding)
+        end
+        for _, c in ipairs(kids) do
+            c = R.valid(c)
+            if c and c:GetAddress() ~= icon:GetAddress() then
+                local s = c.Slot
+                local pad, ha, va = s.Padding, s.HorizontalAlignment, s.VerticalAlignment
+                c:RemoveFromParent()
+                local s2 = col:AddChildToVerticalBox(c)
+                s2:SetPadding(pad); s2:SetHorizontalAlignment(ha); s2:SetVerticalAlignment(va)
+            end
+        end
+    end
+    local keys = R.chord_keys(R.hotkey("ui.help_line").current)
+    row:SetVisibility(keys and 0 or 1)   -- (no key: no line)
+    row:SetRenderOpacity(get("hideKeyHints") and 0 or 1)
+    if not keys then return end
+    local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+    local function place(w, like)
+        local s = row:AddChildToHorizontalBox(w)
+        if like and like.Slot then
+            s:SetPadding(like.Slot.Padding); s:SetHorizontalAlignment(like.Slot.HorizontalAlignment)
+            s:SetVerticalAlignment(like.Slot.VerticalAlignment)
+        end
+    end
+    local named, keyed = false, false   -- (one text, one set of keys: the line's first of each)
+    for _, part in ipairs(R.values(sample:GetAllChildren())) do
+        part = R.valid(part)
+        if part and part:IsA(text) then
+            if named then goto next end
+            named = true
+            local t = StaticConstructObject(text, h.WidgetTree)
+            t:SetFont(part.Font); t:SetColorAndOpacity(part.ColorAndOpacity); t:SetJustification(part.Justification)
+            t:SetText(FText("Mod shortcuts"))
+            place(t, part)
+        elseif part and not keyed then
+            keyed = true
+            for _, key in ipairs(keys) do
+                local k = library:Create(h, iconClass, h:GetOwningPlayer())
+                k:SetBoundKey({ KeyName = FName(key) })
+                place(k, part)
+            end
+        end
+        ::next::
+    end
+end
 -- (every Creative HUD there is - user 11-20 the box did nothing: one found first may be another than the one
 -- shown; how many boxes it changed is told in the log)
 S.keyHints = function(hud)
@@ -1430,6 +1517,7 @@ S.keyHints = function(hud)
             end
             find(R.valid(h.WidgetTree.RootWidget))
             if icon and col then
+                modHint(h, col, icon, panel)
                 local hide = get("hideKeyHints") == true
                 local kids = R.values(col:GetAllChildren())
                 local first = R.valid(kids[1])
@@ -1452,6 +1540,7 @@ S.keyHints = function(hud)
     log("Key hints " .. (get("hideKeyHints") and "hidden" or "shown") .. ": " .. changed .. " boxes in " .. #huds .. " HUDs")
 end
 R.post("/Game/UserInterface/CreativeMode/WB_CreativeHUD.WB_CreativeHUD_C:Construct", function(hud) S.keyHints(hud) end)
+R.on("hotkeys", function() S.keyHints() end)   -- (the key help's key changed: the line shows the new one)
 -- A utility block that places a real object of the game outlines that object's own parts when hovered or selected; the
 -- saloon doors' real object holds its two bar doors as child actors, which stayed dark (Anium 04.12, live VM2 06.12: no
 -- outline on hover). The child actors' parts follow the block's outline and its channel.
