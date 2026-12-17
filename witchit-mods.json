@@ -12,31 +12,18 @@
     "client"
    ],
    "versions": {
-    "1.2.0": {
+    "0.1.2": {
      "folders": [
       "CreativeToolsPlus"
      ],
      "needs": {
-      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611210204",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.0-nightly.202611210204",
-      "monroth/WitchIt-Core:worldkit": "0.2.0-nightly.202611210204",
-      "monroth/WitchIt-Modpack:effectkit": "0.1.0-nightly.202611210204",
-      "monroth/WitchIt-Modpack:windowkit": "0.2.0-nightly.202611210204"
-     },
-     "sha256": "9b825747a3560fe4ecbd914fa0682b153ffc94dd5f89f51e16f392744c442b16"
-    },
-    "1.2.1": {
-     "folders": [
-      "CreativeToolsPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.* >=0.5.1",
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.2",
       "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
       "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.1",
       "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.1",
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
-     "sha256": "c51ea12010f5ca0e7a19f4d8c0ba34f2134628f281c05729928e417fc9566e84"
+     "sha256": "28689c11d0d1ce30f7da4173e09d83f4afaa53cd27728b8973adc9b9a03e1d31"
     }
    }
   },

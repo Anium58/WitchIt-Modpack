@@ -80,6 +80,7 @@ R.finally=R.finally or function(fn,after,...) local r=table.pack(xpcall(fn,debug
 -- (a failure in a frame step is an error of the test too)
 R.call=R.call or function(fn,...) local ok,v=pcall(fn,...) if ok then return v end;errors[#errors+1]=tostring(v) end
 R.valid=R.valid or function(v) if v~=nil and (type(v)~='table' or v.IsValid==nil or v:IsValid()) then return v end end
+R.manifests={CreativeToolsPlus=dofile("candidate/anium/CreativeToolsPlus/manifest.lua")}   -- (the runtime's: every installed mod's manifest by id)
 local world=made('/Script/Engine.World');world.GetAddress=function() return 1 end
 local Core={session=function() return {mode='creative',is_creative=true,pc=pc,world=world,is_playtest=false} end,
     net={watch=function() end,publish=function() end},owns=function() return true end}

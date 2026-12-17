@@ -1663,5 +1663,5 @@ W.bindKeys({ group = groupKey("group"), ungroup = groupKey("ungroup"), undo = gr
     single_pick = function() end, frame_select = function() end, frame_add = function() end,
     list_range = function() end, list_add = function() end })   -- (keys to hold: asked with W.keyHeld)
 math.randomseed(os.time())
-local ver = (R.manifests and R.manifests.CreativeToolsPlus and R.manifests.CreativeToolsPlus.version) or "1.2.1"
+local ver = R.manifests.CreativeToolsPlus.version   -- (its manifest: the one place of its version)
 log("==== loaded v" .. ver .. " - " .. K("tools_panel") .. " tools window, " .. K("explorer") .. " explorer, " .. K("group") .. " / " .. K("ungroup") .. " group / ungroup, " .. "hold " .. K("single_pick") .. " single pieces, " .. K("undo") .. " undo, " .. K("go_to") .. " go to ====")
