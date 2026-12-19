@@ -1,7 +1,7 @@
 {
  "mods": {
   "creative-tools": {
-   "description": "Building tools, groups and an object explorer for Creative (by Anium_58).",
+   "description": "Building tools, groups and an object explorer for Creative, World Properties on every map and switch links kept on save (by Anium_58).",
    "folders": [
     "CreativeToolsPlus"
    ],
@@ -24,6 +24,19 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "28689c11d0d1ce30f7da4173e09d83f4afaa53cd27728b8973adc9b9a03e1d31"
+    },
+    "0.1.3": {
+     "folders": [
+      "CreativeToolsPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.3",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.1",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
+     },
+     "sha256": "73fabbafe43f3f3697991542fe305e7bb66505a5e74bd4035dabcc5c6362277a"
     }
    }
   },
@@ -65,38 +78,6 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "4f5b8617b20c3a1a851f47446d5185dddf37b9430966e8a8f63a078e89adcdfe"
-    }
-   }
-  },
-  "switch-links": {
-   "description": "Switch-to-switch links (lever to lever) survive saving a Creative map.",
-   "folders": [
-    "CreativeSwitches"
-   ],
-   "name": "Switch links",
-   "sync": false,
-   "tags": [
-    "creative",
-    "host"
-   ],
-   "versions": {
-    "0.11.0": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611210204"
-     },
-     "sha256": "49b6b8fe75c2fbab5b37b8aaa7bb7eb8e13b01757e74c6a93ac6c293cbe9e2e2"
-    },
-    "0.11.1": {
-     "folders": [
-      "CreativeSwitches"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.* >=0.5.1"
-     },
-     "sha256": "aa5d5065373a7fa08268a02eb119788142bf566cb1853df17412b52c1d8387dc"
     }
    }
   }

@@ -124,40 +124,19 @@ do
     print('PASS hitbox view: hitboxes, then every mesh see-through, then none')
 end
 
--- ------------------------------------------------------------ a hunter blocker's face handles
+-- ------------------------------------------------------------ every object sized with the game's scale tools
 do
-    local moved, steps = {}, {}
-    local blocker = {name = 'HunterBlockingDoor', loc = M.v3(0, 0, 0), rot = {Pitch = 0, Yaw = 90, Roll = 0}, scale = M.v3(2, 1, 1)}
-    game.stub(ACTOR, blocker)
-    local WK = {M = M,
-        nameOf = function(a) return a.name end,
-        localBounds = function() return M.v3(-50, -10, 0), M.v3(50, 10, 200) end,
-        getLoc = function(a) return a.loc end, getRot = function(a) return a.rot end, getScale = function(a) return a.scale end,
-        toWorld = function(a, p) return M.vadd(a.loc, M.mApply(M.mFromRot(a.rot), M.vmul3(p, a.scale))) end,
-        limitScale = function(_, s) return s end,
-        move = function(_, a, loc, _, scale) moved[#moved + 1] = {loc = loc, scale = scale} end,
-        undo = {begin = function(l) steps[#steps + 1] = 'begin ' .. l end, finish = function() steps[#steps + 1] = 'finish' end}}
-    local B = dofile('candidate/anium/CreativeToolsPlus/Scripts/blockers.lua'){WK = WK}
-    local list = {}
-    B.handles(function(h) list[#list + 1] = h end, {}, {blocker})
-    assert(#list == 6, 'six faces')
-    local none = {}
-    B.handles(function(h) none[#none + 1] = h end, {}, {game.stub(ACTOR, {name = 'Barrel', loc = M.v3(0, 0, 0), rot = blocker.rot, scale = M.v3(1, 1, 1)})})
-    assert(#none == 0, 'only hunter blockers')
-    local plusX
-    for _, h in ipairs(list) do if h.id == 'X1' then plusX = h end end
-    -- (+X of the blocker faces world +Y at yaw 90; its face at 50*2 = 100, the dot 25 cm out)
-    near(plusX.pos.Y, 125, 'the +X dot stands outside its face')
-    local function world(loc, scale, x) return M.vadd(loc, M.mApply(M.mFromRot(blocker.rot), M.v3(x * scale.X, 0, 0))) end
-    plusX.move(M.vadd(plusX.pos, M.v3(0, 30, 0)))
-    plusX.move(M.vadd(plusX.pos, M.v3(0, 60, 0)))
-    plusX.done()
-    local last = moved[#moved]
-    near(last.scale.X, 260 / 100, 'the side grows by the drag')
-    near(world(last.loc, last.scale, -50).Y, -100, 'the opposite face stays')
-    near(world(last.loc, last.scale, 50).Y, 160, 'the dragged face follows the mouse')
-    assert(#steps == 2 and steps[1] == 'begin size' and steps[2] == 'finish', 'one undo step per drag')
-    print('PASS hunter blocker handles: a face moves, the opposite one stays, one undo step')
+    local on
+    dofile('candidate/anium/CreativeToolsPlus/Scripts/scaling.lua'){on = function(event, fn) assert(event == 'actor_beginning'); on = fn end,
+        valid = function(a) return a end}
+    local function actor(class, flag) return {IsScalable = flag, GetClass = function() return {GetFName = function() return {ToString = function() return class end} end} end} end
+    local door, lever, start, sphere, barrel = actor('BP_HunterBlockingPhysicalDoor02_C', false), actor('BP_LeverSwitch_C', false),
+        actor('BP_WitchPlayerStart_C', false), actor('BP_WorldProperties_C', false), actor('B_Barrel_C', {})
+    for _, a in ipairs({door, lever, start, sphere, barrel}) do on(a) end
+    assert(door.IsScalable == true and lever.IsScalable == true, 'blockers and switches scale')
+    assert(start.IsScalable == false and sphere.IsScalable == false, 'spawn points and World Properties stay as the game has them')
+    assert(type(barrel.IsScalable) == 'table', 'an actor without the flag is left alone')
+    print('PASS scaling: every object but spawn points and World Properties')
 end
 
 -- ------------------------------------------------------------ a playtest: physics pause, props kept into the map

@@ -1,8 +1,7 @@
--- Switch links: as the game stores a Creative map, each switch gets the next number after every
--- other object's and its live links to other switches; links it has keep; a vanilla session is left
--- alone. (Live 11-17: lever 1 -> lever 2 saved as ids 1, 2 and targets {2}, back after loading.)
+-- Switch links (Creative Tools' switches.lua): as the game stores a Creative map, each switch gets the next number
+-- after every other object's and its live links to other switches; links it has keep; on a vanilla server too (the
+-- map plays without the mod, user 19.12), not on a guest (the host stores the map). (Live 11-17: lever 1 -> lever 2 saved as ids 1, 2 and targets {2}, back after loading.)
 local game=dofile('review-tests/reflection/game.lua')
-local dir='candidate/runtime-source/CreativeSwitches/'
 local hooks,logs={},{}
 local function array(items)
     local a={}
@@ -17,8 +16,8 @@ local R={post=function(p,fn) hooks[p]=fn end,valid=function(v) return v end,find
     values=function(a) local t={};for i,v in ipairs(a) do t[i]=v end;return t end,
     log=function(_,fmt,...) logs[#logs+1]=string.format(fmt,...) end}
 local session={is_creative=true,mode='creative',role='host'}
-local C={session=function() return session end}
-dofile(dir..'package.lua')(R,C)
+local C={session=function() return session end,owns=function(s) return s.role~='client' end}
+dofile('candidate/anium/CreativeToolsPlus/Scripts/switches.lua')(R,C)
 local store=hooks['/Game/Blueprints/Match/BFL_MapLayoutLoading.BFL_MapLayoutLoading_C:StoreMapLayout']
 
 local function actor(x,targets)
@@ -36,11 +35,13 @@ local s2={Id=0,Location={X=200,Y=0,Z=0},SwitchTargets=array({})}
 store(nil,nil,out({{Id=3}}),out({{Id=4}}),out({{Id=5}}),out({s1,s2}),out({{Id=6}}))
 assert(s1.Id==7 and s2.Id==8,'switches are numbered after every other object')
 assert(#s1.SwitchTargets==2 and s1.SwitchTargets[1]==4 and s1.SwitchTargets[2]==8 and #s2.SwitchTargets==0,'the link to the other switch is kept, the door link stays')
-assert(logs[1]=='stored 2 switches, 1 switch links','the log says it')
+assert(logs[1]=='Switch links: stored 2 switches, 1 switch links','the log says it')
 -- Stored again (the game builds the records anew): with no other objects the switches start at 0.
 s1={Id=0,Location={X=100,Y=0,Z=0},SwitchTargets=array({})};s2={Id=0,Location={X=200,Y=0,Z=0},SwitchTargets=array({})}
 store(nil,nil,out({}),out({}),out({}),out({s1,s2}),out({}))
 assert(s1.Id==0 and s2.Id==1 and #s1.SwitchTargets==1 and s1.SwitchTargets[1]==1,'numbers from 0, the link once')
-session.mode='vanilla';logs={};store(nil,nil,out({}),out({}),out({}),out({s1}),out({}))
-assert(#logs==0,'nothing in a vanilla session')
+session.is_vanilla_session=true;logs={};store(nil,nil,out({}),out({}),out({}),out({s1}),out({}))
+assert(#logs==1,'a vanilla server stores the links too')
+session.role='client';logs={};store(nil,nil,out({}),out({}),out({}),out({s1}),out({}))
+assert(#logs==0,'a guest stores nothing')
 print('PASS switch links stored')

@@ -31,6 +31,8 @@ local function icon(name) return Kit.picture(ICONS .. name .. ".png") end
 local W = dofile(scripts .. "support.lua")(R)   -- files, keys, loops, failures on the screen
 local WK = assert(R.packages.WorldKit, "Creative Tools needs WorldKit")   -- the level's objects, changes and undo
 W.editorKeys = dofile(scripts .. "editorkeys.lua")(R, function() return WK.pc() end, Core)   -- the game's editor keys, rebindable
+dofile(scripts .. "world_properties.lua")(R, Core)   -- World Properties on every Creative map
+dofile(scripts .. "switches.lua")(R, Core)   -- links between switches kept in a saved map
 local function log(msg) R.log("CreativeTools", "%s", tostring(msg)) end
 local valid, addrOf = W.valid, W.addrOf
 local function rnd(a, b) if b <= a then return a end return a + math.random() * (b - a) end
@@ -424,9 +426,9 @@ local WORLD = {
 -- Planning, shared by previews and actions (plan.lua).
 local PL = dofile(scripts .. "plan.lua"){ R = R, Kit = Kit, scripts = scripts, W = W, WK = WK, log = log, valid = valid, addrOf = addrOf, rnd = rnd, nameOf = nameOf, num = num, get = get, set = set, v3 = v3, vcopy = vcopy, vadd = vadd, vsub = vsub, vmul = vmul, vmul3 = vmul3, vcross = vcross, vlen = vlen, vnorm = vnorm, mFromRot = mFromRot, mToRot = mToRot, mApply = mApply, mMul = mMul, mT = mT, mBetween = mBetween, mirrorRot = mirrorRot, creativePC = creativePC, owns = owns, cls = cls, selection = selection, getLoc = getLoc, getRot = getRot, getScale = getScale, bounds = bounds, groupBox = groupBox, limitScale = limitScale, anchorFrac = anchorFrac, anchorLocal = anchorLocal, toWorld = toWorld, moveMany = moveMany, moveActor = moveActor, fullName = fullName, resolve = resolve, placeCopy = placeCopy, undoBegin = undoBegin, undoEnd = undoEnd, GR = GR, S = S, status = status, warn = warn, K = K, act = act, rebuild = rebuild, dirty = function() stale = true end }
 PG, GZ, ALIGN = PL.PG, PL.GZ, PL.ALIGN
--- Hunter blockers' size handles (blockers.lua: points of the gizmo), the hitbox view (hitboxes.lua: its lines are
--- WorldKit marks, in the level as the tools' are), a playtest's physics pause and props kept into the map (playtools.lua).
-local BLOCKERS = dofile(scripts .. "blockers.lua"){ WK = WK }
+-- Every object sized with the game's scale tools (scaling.lua), the hitbox view (hitboxes.lua: its lines are WorldKit
+-- marks, in the level as the tools' are), a playtest's physics pause and props kept into the map (playtools.lua).
+dofile(scripts .. "scaling.lua")(R)
 dofile(scripts .. "hitboxes.lua"){ R = R, WK = WK, W = W, log = log }
 dofile(scripts .. "playtools.lua"){ R = R, Core = Core, WK = WK, W = W, log = log }
 -- ---------------------------------------------------------------- the pages
@@ -1220,8 +1222,6 @@ gizmoHandles = function(pc, sel)
         inCtx(t ~= "Measure" and ctx or nil, pageHandles, t, pc, sel, out, ctx)
         pageNow = nil
     end
-    -- (a selected hunter blocker's size handles, whatever the page)
-    BLOCKERS.handles(function(h) h.id = "size" .. h.id; out[#out + 1] = h end, pc, sel)
     return out
 end
 local function updateMarkers(pc, sel)

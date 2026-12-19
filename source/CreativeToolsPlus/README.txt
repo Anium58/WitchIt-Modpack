@@ -116,3 +116,9 @@ Vanilla friendly: everything uses the game's own creative functions - the result
 normal colours, saved normally and loaded the same without mods. Copies (brush, copies, mirror, replace)
 need you to be the host.
 Settings: with every mod's (WitchItRuntime\CreativeToolsPlus\settings.json)   Log: ue4ss\UE4SS.log ([CreativeTools])
+
+World Properties on every map: the blue sphere (fog, sun, sky, music) can be placed on any Creative map, not only on
+  the empty template (one per map, as the game says). The map plays the same without the mod.
+Switch links: the game saves every switch (lever, pressure plate, book switch) with id 0 and loses a link from one
+  switch to another; when the map is saved each switch gets its own number and keeps its links to other switches.
+  The game's own loader reads them, so players without the mod play the map as built.
