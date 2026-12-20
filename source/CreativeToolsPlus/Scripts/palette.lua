@@ -119,9 +119,10 @@ end)
 -- object by its asset id): every prop the game can save in a map ("Prop" asset ids) that the server's list lacks -
 -- not one the others are made from - and every block with Placable off. They are offered in their category, with
 -- the black frame Private Cosmetics gives what the game does not offer the player (user 11-22). A taken-out block that
--- is an offered block with one of that block's own materials (variants: tooling/structure_variants.py - the cloths,
--- posters, ground tiles ...) is left out: it is there already as that block's material (user 12-16: "better not
--- litter the map editor").
+-- is an offered block with one of that block's own materials (variants: tooling/structure_variants.py - the cloths
+-- and posters only) is left out: it is there already as that block's material (user 12-16: "better not litter the map
+-- editor"; 19.12, Anium: "keep all of these legacy structures, except the cloths, posters" - a taken-out ground tile
+-- stretches its texture where Tileable Ground tiles it).
 -- A prop of a category no tab shows (E_PropCategory: 0 Common, 1 Secret, 2 Gold, 3 Event, 4 Unused - the palette shows
 -- a prop in its own category's tab, and has tabs for 0, 1 and 3 only) is out of the editor too, even one the server
 -- lists (the key, /Game/Blueprints/Props/Unused/B_Key - Anium 12-09: "the key prop isnt anywhere"): offered in Common.

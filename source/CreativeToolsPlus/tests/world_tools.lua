@@ -127,16 +127,40 @@ end
 -- ------------------------------------------------------------ every object sized with the game's scale tools
 do
     local on
+    local pre, post = {}, {}
     dofile('candidate/anium/CreativeToolsPlus/Scripts/scaling.lua'){on = function(event, fn) assert(event == 'actor_beginning'); on = fn end,
-        valid = function(a) return a end}
+        valid = function(a) return a end, values = function(t) return t end,
+        pre = function(path, fn) pre[path:match(':(.+)$')] = fn end, post = function(path, fn) post[path:match(':(.+)$')] = fn end}
     local function actor(class, flag) return {IsScalable = flag, GetClass = function() return {GetFName = function() return {ToString = function() return class end} end} end} end
-    local door, lever, start, sphere, barrel = actor('BP_HunterBlockingPhysicalDoor02_C', false), actor('BP_LeverSwitch_C', false),
-        actor('BP_WitchPlayerStart_C', false), actor('BP_WorldProperties_C', false), actor('B_Barrel_C', {})
-    for _, a in ipairs({door, lever, start, sphere, barrel}) do on(a) end
+    local door, lever, start, sphere, barrel, pad = actor('BP_HunterBlockingPhysicalDoor02_C', false), actor('BP_LeverSwitch_C', false),
+        actor('BP_WitchPlayerStart_C', false), actor('BP_WorldProperties_C', false), actor('B_Barrel_C', {}), actor('BP_SpringPadMushroom_C', false)
+    for _, a in ipairs({door, lever, start, sphere, barrel, pad}) do on(a) end
+    assert(pad.IsScalable == true, 'spring pads scale: the game plays them at their size')
     assert(door.IsScalable == true and lever.IsScalable == true, 'blockers and switches scale')
     assert(start.IsScalable == false and sphere.IsScalable == false, 'spawn points and World Properties stay as the game has them')
     assert(type(barrel.IsScalable) == 'table', 'an actor without the flag is left alone')
-    print('PASS scaling: every object but spawn points and World Properties')
+    -- spring pads: made even when the gizmo lets go, by the axis it moved; one size box as for props
+    local function sized(class, x, y, z)
+        local a = actor(class, true); a.scale = {X = x, Y = y, Z = z}
+        a.GetActorScale3D = function(self) return self.scale end
+        a.SetActorScale3D = function(self, v) self.scale = v end
+        return a
+    end
+    local wide, odd, block, lamp = sized('BP_SpringPad_C', 3, 1, 1), sized('BP_SpringPadMushroom_C', 2, 1.5, 1), sized('BP_HunterBlockingPhysicalDoor02_C', 3, 1, 1), sized('BP_PlaceableLight_C', 1, 1, 2.5)
+    pre.StopModifyingAndDraggingActor({SelectedActors = {wide, odd, block, lamp}})
+    assert(wide.scale.X == 3 and wide.scale.Y == 3 and wide.scale.Z == 3, 'a pad stretched one way: all ways')
+    assert(odd.scale.X == 2 and odd.scale.Z == 2, 'three unlike: the largest')
+    assert(block.scale.Y == 1, 'other blocks keep their own sizes')
+    assert(lamp.scale.X == 2.5 and lamp.scale.Y == 2.5, 'lights too')
+    local shown = {}
+    local function box(n) return {SetVisibility = function(_, v) shown[n] = v end} end
+    local tab = {TargetActor = wide, ScaleX = box('X'), ScaleZ = box('Z'), UniformScaleButton = box('lock')}
+    post.UpdateScaleBoxContent(tab)
+    assert(tab.NeedsUniformScale and shown.X == 2 and shown.Z == 2 and shown.lock == 1, 'one size box, no lock')
+    local function clamp(a, wanted) local v; post.DetermineClampActorScale(nil, a, wanted, {set = function(_, x) v = x end}); return v end
+    assert(clamp(block, 400) == 400 and clamp(lamp, 0.01) == 0.01 and clamp(block, -2) == 0, 'any size of 0 or more')
+    assert(clamp(start, 7) == nil, 'a block the game does not size keeps its own')
+    print('PASS scaling: every object but spawn points and World Properties, at any size; spring pads and lights only alike on every axis')
 end
 
 -- ------------------------------------------------------------ a playtest: physics pause, props kept into the map

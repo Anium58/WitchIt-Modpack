@@ -34,7 +34,7 @@ local s1={Id=0,Location={X=100,Y=0,Z=0},SwitchTargets=array({4})}
 local s2={Id=0,Location={X=200,Y=0,Z=0},SwitchTargets=array({})}
 store(nil,nil,out({{Id=3}}),out({{Id=4}}),out({{Id=5}}),out({s1,s2}),out({{Id=6}}))
 assert(s1.Id==7 and s2.Id==8,'switches are numbered after every other object')
-assert(#s1.SwitchTargets==2 and s1.SwitchTargets[1]==4 and s1.SwitchTargets[2]==8 and #s2.SwitchTargets==0,'the link to the other switch is kept, the door link stays')
+assert(#s1.SwitchTargets==2 and s1.SwitchTargets[1]==8 and s1.SwitchTargets[2]==4 and #s2.SwitchTargets==0,'the link to the other switch is kept in its place (first, as in the live list), the door link stays')
 assert(logs[1]=='Switch links: stored 2 switches, 1 switch links','the log says it')
 -- Stored again (the game builds the records anew): with no other objects the switches start at 0.
 s1={Id=0,Location={X=100,Y=0,Z=0},SwitchTargets=array({})};s2={Id=0,Location={X=200,Y=0,Z=0},SwitchTargets=array({})}
@@ -44,4 +44,16 @@ session.is_vanilla_session=true;logs={};store(nil,nil,out({}),out({}),out({}),ou
 assert(#logs==1,'a vanilla server stores the links too')
 session.role='client';logs={};store(nil,nil,out({}),out({}),out({}),out({s1}),out({}))
 assert(#logs==0,'a guest stores nothing')
+-- The live order kept: door A, switch, door B -> the game's ids {A, B} become {A, switch, B}.
+session.role='host'
+do
+    local sw2=actor(300)
+    local door=function(a) return game.stub('/Script/Engine.Actor',{GetAddress=function() return a end}) end
+    local lever=actor(400,{door('a'),sw2,door('b')})
+    actors={lever,sw2}
+    local r1={Id=0,Location={X=400,Y=0,Z=0},SwitchTargets=array({5,6})}
+    local r2={Id=0,Location={X=300,Y=0,Z=0},SwitchTargets=array({})}
+    store(nil,nil,out({{Id=5},{Id=6}}),out({}),out({}),out({r1,r2}),out({}))
+    assert(r1.SwitchTargets[1]==5 and r1.SwitchTargets[2]==r2.Id and r1.SwitchTargets[3]==6,'a switch target keeps its place between the others')
+end
 print('PASS switch links stored')

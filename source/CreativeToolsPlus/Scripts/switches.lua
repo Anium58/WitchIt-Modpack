@@ -27,14 +27,25 @@ return function(R,C)
                     end
                 end
             end)
+            -- A switch's targets in the order of its live list (user 19.12, TODO 394: a press goes through them in that
+            -- order, and the loader keeps the file's order): the game's ids are its other targets in that order
+            -- (GetSwitchTargetIds skips the switches), each switch target goes back to its place between them.
             local links = 0
             for _, sw in ipairs(saved) do
-                local targets, have = sw.record.SwitchTargets, {}
-                for _, id in ipairs(R.values(targets)) do have[id] = true end
-                for _, target in ipairs(R.values(sw.actor.TargetList)) do
+                local targets = sw.record.SwitchTargets
+                local others, order, have, n = R.values(targets), {}, {}, 0
+                local live = R.values(sw.actor.TargetList)
+                local plain = 0
+                for _, target in ipairs(live) do if R.valid(target) and not idOf[target:GetAddress()] then plain = plain + 1 end end
+                for _, target in ipairs(live) do
                     local id = R.valid(target) and idOf[target:GetAddress()]
-                    if id and not have[id] then targets[targets:GetArrayNum() + 1] = id; have[id] = true end
+                    -- (a target the game left out of its ids - one not saved - leaves the others' places unknown: then
+                    -- the switches go after them, as before)
+                    if not id and R.valid(target) and plain == #others then n = n + 1; id = others[n] end
+                    if id and not have[id] then order[#order + 1] = id; have[id] = true end
                 end
+                for _, id in ipairs(others) do if not have[id] then order[#order + 1] = id; have[id] = true end end
+                for i, id in ipairs(order) do targets[i] = id end
                 for id in pairs(have) do if id > top - #saved then links = links + 1 end end
             end
             R.log("CreativeTools", "Switch links: stored %d switches, %d switch links", #saved, links)

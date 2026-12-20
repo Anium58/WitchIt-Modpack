@@ -129,16 +129,18 @@ return function(R, pc, Core)
     -- The Creative screen's key hints (bottom right) show the key the player gave each action, not
     -- the game's own (live 11-19: rebound to T, the hint still said Q).
     local HUD = '/Game/UserInterface/CreativeMode/WB_CreativeHUD.WB_CreativeHUD_C'
-    -- (every key icon inside the screen, also in its nested widgets: the Tab hint is in one, ProbeHint 11-20)
-    local function inside(icon, hud)
-        local o = icon:GetOuter()
-        for _ = 1, 12 do
-            if not R.valid(o) then return false end
-            if o:GetAddress() == hud:GetAddress() then return true end
-            o = o:GetOuter()
-        end
-        return false
+    -- The screen's own widgets, also inside its nested widgets (the Tab hint is in one, ProbeHint 11-20): fn(widget)
+    -- for each. Its tree only - never every object of a class in the game (live VM2 19.12, TODO 392: FindAllOf over
+    -- every key icon and picture the game had made took 3 s at each Playtest and grew all session long).
+    local PANEL, USERWIDGET = '/Script/UMG.PanelWidget', '/Script/UMG.UserWidget'
+    local function each(w, fn)
+        w = R.valid(w)
+        if not w then return end
+        fn(w)
+        if w:IsA(StaticFindObject(PANEL)) then for _, c in ipairs(R.values(w:GetAllChildren())) do each(c, fn) end end
+        if w:IsA(StaticFindObject(USERWIDGET)) and R.valid(w.WidgetTree) then each(w.WidgetTree.RootWidget, fn) end
     end
+    local ICON = '/Game/UserInterface/ControllerIcons/WB_ControllerIcon.WB_ControllerIcon_C'
     local games = {}   -- a hint icon (address) -> the game's own key it shows
     local relabeling = false
     -- Some hints are plain pictures of the game's keys (Tab, Alt, Shift, 1, 0: textures
@@ -167,8 +169,8 @@ return function(R, pc, Core)
         return textures[key] or nil
     end
     local function repaint(hud, now)
-        for _, image in ipairs(FindAllOf('Image') or {}) do
-            if R.valid(image) and inside(image, hud) then
+        each(hud.WidgetTree.RootWidget, function(image)
+            if image:IsA(StaticFindObject(IMAGE)) then
                 local seen = pictures[image:GetAddress()]
                 if not seen then
                     local tex = image.Brush.ResourceObject
@@ -183,10 +185,10 @@ return function(R, pc, Core)
                     if tex and image.Brush.ResourceObject ~= tex then image:SetBrushFromTexture(tex, false) end
                 end
             end
-        end
+        end)
     end
-    local function relabel(hud)
-        if not R.valid(hud) then return end
+    -- (the player's key now for each of the game's keys shown here)
+    local function current()
         local now = {}
         for _, k in ipairs(keys) do
             if R.key_here(k.id) then
@@ -195,29 +197,32 @@ return function(R, pc, Core)
                 if k.second then now[k.second.key] = now[k.key] end
             end
         end
-        relabeling = true
-        for _, icon in ipairs(FindAllOf('WB_ControllerIcon_C') or {}) do
-            if R.valid(icon) and inside(icon, hud) then
-                local shown = icon.BoundKey.KeyName:ToString()
-                local game = games[icon:GetAddress()] or shown
-                games[icon:GetAddress()] = game
-                local want = now[game] or game
-                if shown ~= want then icon:SetBoundKey({KeyName = FName(want)}) end
-            end
-        end
+        return now
+    end
+    -- One icon shows the player's key for the game's key it was given.
+    local function label(icon, now)
+        local shown = icon.BoundKey.KeyName:ToString()
+        local game = games[icon:GetAddress()] or shown
+        games[icon:GetAddress()] = game
+        local want = now[game] or game
+        if shown ~= want then relabeling = true; R.finally(icon.SetBoundKey, function() relabeling = false end, icon, {KeyName = FName(want)}) end
+    end
+    local function relabel(hud)
+        if not R.valid(hud) then return end
+        local now = current()
+        each(hud.WidgetTree.RootWidget, function(icon) if icon:IsA(StaticFindObject(ICON)) then label(icon, now) end end)
         repaint(hud, now)
-        relabeling = false
     end
     -- The records are of one screen: a screen made again (after a Playtest) has new icons and pictures at old
     -- addresses (live VM2 23.11: the '1' of Alt + 1 took the Q picture an old picture there had shown), so its
     -- making starts them anew.
     R.post(HUD .. ':Construct', function(hud) games, pictures = {}, {}; relabel(hud) end)
     R.on('hotkeys', function() relabel(FindFirstOf('WB_CreativeHUD_C')) end)
-    -- (the screen sets its hints again when its mode changes)
-    R.post('/Game/UserInterface/ControllerIcons/WB_ControllerIcon.WB_ControllerIcon_C:SetBoundKey', function(icon)
+    -- (the screen sets its hints again when its mode changes: that icon alone gets the player's key)
+    R.post(ICON .. ':SetBoundKey', function(icon)
         if relabeling or not games[icon:GetAddress()] then return end
         games[icon:GetAddress()] = icon.BoundKey.KeyName:ToString()
-        relabel(FindFirstOf('WB_CreativeHUD_C'))
+        label(icon, current())
     end)
     Core.on_session(function() relabel(FindFirstOf('WB_CreativeHUD_C')) end)   -- (into and out of a Playtest)
     R.on('world_end', function() games, pictures = {}, {} end)

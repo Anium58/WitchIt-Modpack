@@ -110,7 +110,7 @@ local NAMES={Tab='Tab',LeftAlt='Alt',LeftShift='Shift',One='1',Zero='0'}
 local function icon(key,outer)
     local i={}
     local bound={KeyName={ToString=function(self) return self.v end,v=key}}
-    local drawn=game.stub('/Script/UMG.Image',{IsA=function() return true end})   -- (the icon's picture: an Image)
+    local drawn=game.stub('/Script/UMG.Image',{IsA=function(_,c) return c=='/Script/UMG.Image' end})   -- (the icon's picture: an Image)
     drawn.Brush={}
     setmetatable(drawn.Brush,{__index=function(_,f) if f=='ResourceObject' then return picture(NAMES[bound.KeyName.v] or bound.KeyName.v) end end})
     i.WidgetTree={RootWidget={IsA=function() return false end,GetAllChildren=function() return {drawn} end}}
@@ -118,13 +118,18 @@ local function icon(key,outer)
     function i:GetOuter() return outer end
     i.BoundKey=bound
     function i:SetBoundKey(k) self.BoundKey.KeyName.v=k.KeyName;if post[ICONPATH] then post[ICONPATH](self) end end
+    function i:IsA(c) return c==ICONCLASS or c=='/Script/UMG.UserWidget' end
     return game.stub('/Game/UserInterface/ControllerIcons/WB_ControllerIcon.WB_ControllerIcon_C',i)
 end
 ICONPATH='/Game/UserInterface/ControllerIcons/WB_ControllerIcon.WB_ControllerIcon_C:SetBoundKey'
+ICONCLASS='/Game/UserInterface/ControllerIcons/WB_ControllerIcon.WB_ControllerIcon_C'
+-- (a panel of the screen's tree: its children)
+local function panel(list) return {IsA=function(_,c) return c=='/Script/UMG.PanelWidget' end,GetAllChildren=function() return list() end} end
 -- (the screen's icons, one of them inside a nested widget of it; another screen's icon stays as it is)
 local HUDCLASS='/Game/UserInterface/CreativeMode/WB_CreativeHUD.WB_CreativeHUD_C'
 hud={GetAddress=function(self) return self end}
-nested=game.stub('/Script/UMG.UserWidget',{GetAddress=function(self) return self end,GetOuter=function() return hud end})
+nested=game.stub('/Script/UMG.UserWidget',{GetAddress=function(self) return self end,GetOuter=function() return hud end,
+    IsA=function(_,c) return c=='/Script/UMG.UserWidget' end})
 hud.ModifyModeIcon,hud.SwitchModeIcon,hud.DeleteIcon=icon('E',hud),icon('Tab',nested),icon('Delete',hud)
 game.stub(HUDCLASS,hud)
 others=icon('E',{GetAddress=function(self) return self end,GetOuter=function() return nil end})
@@ -134,14 +139,20 @@ local function image(key)
     function m:GetAddress() return self end
     function m:GetOuter() return hud end
     function m:SetBrushFromTexture(t) self.Brush.ResourceObject=t end
+    function m:IsA(c) return c=='/Script/UMG.Image' end
     return game.stub('/Script/UMG.Image',m)
 end
 local tabImage,altImage,oneImage,wheelImage=image('Tab'),image('Alt'),image('1'),image('Mouse_Middle')
 FindFirstOf=function() return hud end
-FindAllOf=function(class)
-    if class=='Image' then return {tabImage,altImage,oneImage,wheelImage} end
-    return {hud.ModifyModeIcon,hud.SwitchModeIcon,hud.DeleteIcon,others}
-end
+-- (the screen's tree: its icons and pictures, one icon inside the nested widget; the other screen's icon is in none)
+local pictures={tabImage,altImage,oneImage,wheelImage}
+nested.WidgetTree={RootWidget=panel(function() return {hud.SwitchModeIcon} end)}
+hud.WidgetTree={RootWidget=panel(function()
+    local l={hud.ModifyModeIcon,nested,hud.DeleteIcon}
+    for _,m in ipairs(pictures) do l[#l+1]=m end
+    return l
+end)}
+FindAllOf=function() error('the screen is walked, not every object of a class') end
 keys['editor.tool'].chord='E';keys['editor.mode'].chord='Tab'
 post['/Game/UserInterface/CreativeMode/WB_CreativeHUD.WB_CreativeHUD_C:Construct'](hud)
 assert(hud.ModifyModeIcon.BoundKey.KeyName.v=='E' and hud.SwitchModeIcon.BoundKey.KeyName.v=='Tab','own keys: the game\'s hints')
@@ -168,10 +179,7 @@ assert(tabImage.Brush.ResourceObject==picture('Tab'),'and back: the game\'s')
 -- Alt + 1 took the Q picture an old picture there had shown): each shows its own key.
 local fresh=image('1');function fresh:GetAddress() return tabImage end
 local fresh2=image('Q');function fresh2:GetAddress() return oneImage end
-FindAllOf=function(class)
-    if class=='Image' then return {fresh,fresh2,altImage} end
-    return {hud.ModifyModeIcon,hud.SwitchModeIcon,hud.DeleteIcon,others}
-end
+pictures={fresh,fresh2,altImage}
 post['/Game/UserInterface/CreativeMode/WB_CreativeHUD.WB_CreativeHUD_C:Construct'](hud)
 assert(fresh.Brush.ResourceObject==picture('1') and fresh2.Brush.ResourceObject==picture('Q'),'a new picture at an old address shows its own key')
 keys['editor.saved1'].chord='K';events.hotkeys()
