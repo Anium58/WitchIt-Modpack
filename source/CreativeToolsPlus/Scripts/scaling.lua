@@ -5,7 +5,7 @@
 -- switches, switch doors, spring pads, wardrobe, bell, campfire, spawn points, World Properties. Each that begins
 -- play says yes here, but the spawn points and World Properties. The size is the map's like any other object's: the
 -- map plays the same without the mod (maps of older versions hold stretched hunter blockers, Anium 19.12).
-return function(R)
+return function(R, together)
     -- (spring pads too: the pad that throws is another actor the placed one spawns in play, at the placed one's size,
     -- its trigger with it - live VM2 19.12: 1.5x, launched from its edge; only the throw's strength stays. Here,
     -- not World edits: it needs no mod on anyone else, user 20.12 «Всё что … не требует клиента идёт в аниумный мод»)
@@ -22,6 +22,7 @@ return function(R)
     -- smallest axis. A light's reach is its first axis x 500, the game's script; the others stretched its look only.)
     local CR = '/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
     local TAB = '/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldSettingsTab.WB_WorldSettingsTab_C'
+    local PROP = '/Game/Blueprints/Props/Bases/B_StaticMeshProp.B_StaticMeshProp_C'
     local function even_only(actor)
         actor = R.valid(actor)
         local name = actor and actor:GetClass():GetFName():ToString()
@@ -48,6 +49,39 @@ return function(R)
     R.pre(CR .. ':StopModifyingAndDraggingActor', function(pc)
         for _, actor in ipairs(R.values(pc.SelectedActors)) do actor = even_only(actor); if actor then even(actor) end end
     end)
+    -- A size typed for a group sizes all of it alike, as its gizmo does (Anium 20.12: 1 and 0.5 grouped, 0.5 typed ->
+    -- "the smaller should have 0.25. but rn it also gets 0.5"): the game gives every selected object the number itself.
+    -- The panel shows the first selected; what of its group is selected with it changes by as much as it did, the
+    -- others of the selection take the number as before. (Where they stand the game has done: they hang on the first.)
+    local sizes
+    local function size(actor) local s = actor:GetActorScale3D(); return {X = s.X, Y = s.Y, Z = s.Z} end
+    local function typing(tab)
+        sizes = {}
+        for _, actor in ipairs(R.values(tab.OwningCreativePlayerController.SelectedActors)) do
+            if R.valid(actor) then sizes[#sizes + 1] = {actor, size(actor)} end
+        end
+    end
+    local function typed(tab)
+        local first, was = R.valid(tab.TargetActor), nil
+        for _, e in ipairs(sizes) do if first and e[1]:GetAddress() == first:GetAddress() then was = e[2] end end
+        local now = first and size(first)
+        local prop = R.valid(StaticFindObject(PROP))
+        for _, e in ipairs(sizes) do
+            local actor, own = e[1], e[2]
+            if was and actor:GetAddress() ~= first:GetAddress() and together(first, actor) then
+                local v = {}
+                for _, axis in ipairs({'X', 'Y', 'Z'}) do v[axis] = was[axis] ~= 0 and own[axis] * now[axis] / was[axis] or now[axis] end
+                -- (one size for all of it: the X box's, the one the game's props take)
+                if even_only(actor) or (prop and actor:IsA(prop)) then v.Y, v.Z = v.X, v.X end
+                actor:SetActorScale3D(v)
+            elseif even_only(actor) then even(actor) end
+        end
+        sizes = nil
+    end
+    for _, name in ipairs({'UpdateScaleOfAllActors', 'UpdateUniformScaleOfAllActors'}) do   -- (a number; the lock button)
+        R.pre(TAB .. ':' .. name, typing)
+        R.post(TAB .. ':' .. name, typed)
+    end
     R.post(TAB .. ':UpdateScaleBoxContent', function(tab)
         if not even_only(tab.TargetActor) then return end
         tab.NeedsUniformScale = true

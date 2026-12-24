@@ -4,9 +4,11 @@
       it has not unlocked - its picture in grey, dimmed - and a click takes it like any other;
     - "Theme" beside the search: the props of the category shown that are of a theme (music, fireworks,
       food ...) - the game's tabs stay (user 11-20: Common shows the theme's common props only, Secret its
-      secret ones); "All props" shows the category whole again;
+      secret ones); "All props" shows the category whole again; on Structures its own list, by kind (walls, roofs,
+      trees ... - Anium 20.12: "categories for structures too (in the tab)");
     - objects the game took out of the editor (TODO 303) - props the server's prop list lacks, blocks no longer
-      Placable - are offered in their category with a black frame, as Private Cosmetics marks its items.
+      Placable - are offered in their category with a black frame, as Private Cosmetics marks its items, and with
+      their picture (pictures.lua).
   From the game's scripts (WB_PropButton, WB_PropCollectionWidgetCreative, WB_GridButton):
     - a button takes a click only when Owned (unlocked by its category, or in the player's collection);
     - a prop not owned of the common category gets a grey copy of its picture (M_Grayscale) at half light,
@@ -15,7 +17,7 @@
     - the list is made from the props IsPropOrStructureInCategory lets in, then FulfillsFilterConditions
       (the search); UpdateCategoryContent makes it again.
 ]]
-return function(R, Kit, log, icon, variants)
+return function(R, Kit, log, icon, variants, pictureOf)
 local PALETTE = "/Game/Blueprints/Gamemodes/CreativeMode/WB_PropCollectionWidgetCreative.WB_PropCollectionWidgetCreative_C:"
 local BUTTON = "/Game/UserInterface/PropCollection/WB_PropButton.WB_PropButton_C:"
 local GRID = "/Game/UserInterface/UIElements/WB_GridButton.WB_GridButton_C:"
@@ -55,14 +57,44 @@ local THEMES = {
         "^Acorn$", "^TerracottaPot", "^EnchantedPotatoPlant$" },
     { "Paintings & books", "^Painting", "^Book", "^Scroll", "^QuillAndInk$", "^TreasureMap", "^TreasuremapPirateIsland$" },
 }
-local theme = nil   -- the theme shown (its row in THEMES), or nil: the game's own categories
--- Themes are of props: the palette's prop tabs are Common, Secret and Event (SelectedPropCategory 0, 1, 3); Structures
--- (5) and Utility (6) hold blocks, which no theme names (WB_PropCollectionWidgetCreative UpdateSelectedCategoryButton).
--- There the theme does not narrow the list and its button is not shown (user 12-09, Anium: "same categories are
--- everywhere, even for structures (doesnt work)").
-local PROP_TABS = { [0] = true, [1] = true, [3] = true }
-local function propTab(w) return PROP_TABS[tonumber(w.SelectedPropCategory)] == true end
-local function nameOf(cls) return (cls:GetFName():ToString():gsub("^B_", ""):gsub("_C$", "")) end
+-- Kinds of structures: the blocks whose names (without BP_ and _C) match one of the patterns; a block can be of several
+-- (every block of the game is of one at least).
+local KINDS = {
+    { "Walls & blocks", "Wall", "^WoodBlock", "^StoneBlock$", "^StoneBrik", "^GroundBLock", "^CastleButtress$", "^MetalBox$",
+        "^WoodBoard", "^Greenscreen$" },
+    { "Floors & ground", "^Ground", "Ground%d*$", "^StoneTile", "Plate%d*$", "^StepPlate", "^FloorTriangel$", "^Puddle", "[Pp]latform$",
+        "^Podest", "Podest$", "^GraveStonePlato$", "^WoodRound", "^StoneBorder" },
+    { "Roofs", "Roof", "^TowerTip", "TowerCap$", "Chimney$", "^Cupola" },
+    { "Windows & doors", "Window", "Door", "Fencedoor$", "^Portcullis$", "^PullGate$", "^Drawbridge$", "Archway$", "^Port[HE]" },
+    { "Stairs, ladders & bridges", "[Ss]tair", "Ladder", "Bridge", "^Drawbridge$", "^Stepstone", "^StepPlate" },
+    { "Pillars, arches & beams", "[Pp]ill?ar", "Arc%d*$", "^Arch", "Arch%d*$", "Archway", "Beam", "Support", "^Obelisk", "^Pylon$",
+        "^Axis", "^TowerPier$", "^WoodRing", "^DesertStoneRing$" },
+    { "Fences & balconies", "Fence", "Balust", "Banister", "Balcony", "Parapet", "^MetalSpike$", "^WoodSpike", "^Oriel", "^WindowBarricade" },
+    { "Houses & towers", "^House$", "^HouseStaw$", "^House%a+Room$", "^HouseSideSmall$", "^HouseRound", "^LongHouse", "^WitchHut", "Chickenleg$",
+        "^Chapel$", "Tower%d?$", "^Tower[ABC]$", "^TowerC_", "Crossing$", "^TowerBase$", "^TowerARound$", "^DefenceTower", "^DesertTower",
+        "^FlagTower", "^Palace01$", "^Pyramid", "^Piratship$", "^WoodShipWreck", "^WoodCrowsnest$", "^BalconyRoom$", "^WingCorridor$",
+        "^EntryArchway$", "Well%a?$", "^WellSmall$", "^FortWall$" },
+    { "Trees & plants", "Tree", "Plant", "[Ff]lower", "Grass", "Palm", "^Cactus", "Mushroom", "^Hedge$", "^Roses$", "^BeanLeaf", "^Beanstalk$",
+        "^Daffodil", "^Hollyhock", "^Hyacinth", "^Popp", "^Tulip", "^Vines", "Root%d*$", "^Fir$", "^MossBlob", "^Seaweed", "^LilyPad" },
+    { "Rocks & crystals", "Rock", "^Sandstone0", "Crystal", "^Stalactite", "RuneStone", "^Stepstone" },
+    { "Ice & winter", "^Ice", "^Icicle", "^Fir$", "^XmasTree", "^WinterTree$" },
+    { "Carpets, cloth & signs", "Carpet", "Capet", "Curtain", "^Cloth", "^Banner", "Flag", "^Poster", "^WitchNote", "^WoodSign" },
+    { "Metal, ropes & pipes", "^Metal", "^Pipe", "Chain", "^Rope", "^Pulley$", "Winch", "^Valve", "Holder", "Hanger$", "^WeatherVane$", "^GoldenWheel$",
+        "^WoodenstickLong$" },
+    { "Lights & fire", "Light", "[Cc]handelier", "[Cc]andle", "Lantern", "^Campfire$", "^Firebowl$", "^Stove$", "Lamp" },
+    { "Graves, bones & creatures", "^Bone", "^GraveStone", "^Crypt", "^Spider", "^Tentacle" },
+    { "Statues & furniture", "Statue", "^Gargoyle", "Throne", "Emblem", "Ornament", "^DecoStone", "DoorDeco$", "^RoyalBed$", "^Telescope", "Wardrobe$",
+        "^Stove$", "Shelf", "Chair$", "Bench$", "Cauldron$", "^GoldenSphere$", "Figure$", "CoinPile$", "^Satellite", "^Worktop$" },
+}
+-- The palette's tabs (SelectedPropCategory) with a list of their own: Common, Secret and Event hold props, Structures
+-- blocks (WB_PropCollectionWidgetCreative UpdateSelectedCategoryButton). shown: the row chosen, nil: the tab whole. On
+-- Utility there is nothing to narrow and no button (user 12-09, Anium: "same categories are everywhere, even for
+-- structures (doesnt work)").
+local PROPS = { list = THEMES, all = "All props", tooltip = "Props by theme: " }
+local BLOCKS = { list = KINDS, all = "All structures", tooltip = "Structures by kind: " }
+local TABS = { [0] = PROPS, [1] = PROPS, [3] = PROPS, [5] = BLOCKS }
+local function tabOf(w) return TABS[tonumber(w.SelectedPropCategory)] end
+local function nameOf(cls) return (cls:GetFName():ToString():gsub("^BP?_", ""):gsub("_C$", "")) end
 -- The name the game shows: a block's own (BP_PlaceableActor's Name, e.g. "Saloon Doors" - Anium 12-09: the tooltip said
 -- BP_SaloonDoors), else the class's.
 local PLACEABLE = "/Game/Blueprints/StaticProps/Placeable/BP_PlaceableActor.BP_PlaceableActor_C"
@@ -72,9 +104,12 @@ local function shownName(cls)
     local text = name and name:ToString()
     return text and text ~= "" and text or nameOf(cls)
 end
-local function inTheme(cls)
+-- Is the class in what the tab shows of its list?
+local function inShown(tab, cls)
+    local row = tab.shown
+    if not row then return true end
     local name = nameOf(cls)
-    for i = 2, #theme do if name:find(theme[i]) then return true end end
+    for i = 2, #row do if name:find(row[i]) then return true end end
     return false
 end
 local function creative(widget)
@@ -126,7 +161,7 @@ end)
 -- A prop of a category no tab shows (E_PropCategory: 0 Common, 1 Secret, 2 Gold, 3 Event, 4 Unused - the palette shows
 -- a prop in its own category's tab, and has tabs for 0, 1 and 3 only) is out of the editor too, even one the server
 -- lists (the key, /Game/Blueprints/Props/Unused/B_Key - Anium 12-09: "the key prop isnt anywhere"): offered in Common.
-local function homeless(cls) return not PROP_TABS[tonumber(cls:GetCDO().PropCategory)] end
+local function homeless(cls) return TABS[tonumber(cls:GetCDO().PropCategory)] ~= PROPS end
 local KSL = "/Script/Engine.Default__KismetSystemLibrary"
 local GAME = "/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C"
 local taken = {}       -- class address -> true: an object taken out of the editor (black frame)
@@ -193,7 +228,7 @@ local function offer(w, classes, out, focus, ownCategory)
     for _, cls in ipairs(classes) do
         local category = {}
         if not ownCategory and homeless(cls) then   -- (in Common, by the theme too)
-            category.IsInCategory = tonumber(w.SelectedPropCategory) == 0 and not (theme and not inTheme(cls))
+            category.IsInCategory = tonumber(w.SelectedPropCategory) == 0 and inShown(PROPS, cls)
         else w:IsPropOrStructureInCategory(cls, category) end
         if category.IsInCategory and (not ownCategory or cls:GetCDO().PropCategory == w.SelectedPropCategory)
             and (nameOf(cls):lower():find(search, 1, true) or shownName(cls):lower():find(search, 1, true)) then
@@ -244,6 +279,13 @@ R.post("/Game/UserInterface/UIElements/MenuTileView/WB_TileViewButton.WB_TileVie
     grid.IconBorder:SetBrushColor(BLACK)
     local shimmer = R.valid(grid.ShimmerMaterial)
     if shimmer then shimmer:SetVectorParameterValue(FName("Color"), BLACK) end
+    -- (the game takes a tile's picture from the server's list for a prop, from the class for a block: a taken-out prop
+    -- has neither - Anium 20.12: "put it on the purple background". A tile shows another object later: asked again)
+    if cls:IsChildOf(StaticFindObject(PLACEABLE)) then return end
+    pictureOf(cls:GetFName():ToString(), function(texture)
+        local shown = R.valid(tile) and takenOf(tile)
+        if shown and shown:GetAddress() == cls:GetAddress() and R.valid(grid) then grid:SetIconImage(texture) end
+    end)
 end)
 R.post(BUTTON .. "GetTooltip", function(button, out)
     local cls = takenOf(button)
@@ -254,14 +296,15 @@ R.post(BUTTON .. "GetTooltip", function(button, out)
 end)
 
 -- ---------------------------------------------------------------- themes
-local palettes = {}   -- the rows holding a theme list (address -> {widget: the palette, set, head: the list})
-local function refresh()
+local palettes = {}   -- the rows holding the lists' buttons (address -> {widget: the palette, buttons: {tab, set, head}})
+local function chosen(tab) return tab.shown and tab.shown[1] or tab.all end
+local function refresh(tab)
     for key, p in pairs(palettes) do
         local w = R.valid(p.widget)
         if not w then palettes[key] = nil
         else
-            log("palette: theme " .. tostring(theme and theme[1] or "All props") .. " (asks the game to build the list again)")
-            p.set(theme and theme[1] or "All props")
+            log("palette: " .. chosen(tab) .. " (asks the game to build the list again)")
+            for _, b in ipairs(p.buttons) do if b.tab == tab then b.set(chosen(tab)) end end
             w:UpdateCategoryContent(w.SelectedCategoryButton, 0)
         end
     end
@@ -271,8 +314,9 @@ end
 local told = {}
 R.post(PALETTE .. "IsPropOrStructureInCategory", function(w, cls, out)
     if not (R.valid(cls) and out:get()) then return end
-    -- (a theme narrows the category's own list - a prop tab's)
-    if theme and propTab(w) and not inTheme(cls) then return out:set(false) end
+    -- (the theme or kind chosen narrows its tab's own list)
+    local tab = tabOf(w)
+    if tab and not inShown(tab, cls) then return out:set(false) end
     local path = cls:GetFullName()
     if (path:find("/SecretProps/", 1, true) or path:find("/EventProps/", 1, true)) and not told[path] then
         told[path] = true
@@ -301,27 +345,31 @@ end
 R.post(PALETTE .. "Construct", function(w)
     if not creative(w) then return end
     local row = rowOf(R.valid(w.CategoryTitle)) or rowOf(R.valid(w.SearchBar))
-    if not row then return log("palette: no row for the theme button") end
+    if not row then return log("palette: no row for the lists' buttons") end
     if has(row) then return end
-    local options = { { label = "All props", value = "All props" } }
-    for _, t in ipairs(THEMES) do options[#options + 1] = { label = t[1], value = t[1] } end
-    local head, set = Kit.choice(row, { image = icon("themes"),   -- (made when used: one made at start had expired, live 11-20)
-        size = 30, tooltip = "Props by theme: ", list_width = 260,
-        options = options, value = theme and theme[1] or "All props", on_change = function(v)
-        theme = nil
-        for _, t in ipairs(THEMES) do if t[1] == v then theme = t end end
-        refresh()
-    end })
-    ours[head:GetAddress()] = true
-    head.Slot:SetVerticalAlignment(2)
-    palettes[row:GetAddress()] = { widget = w, set = set, head = head }
-    head:SetVisibility(propTab(w) and 0 or 1)   -- (0 Visible, 1 Collapsed)
+    -- (one button for each list, that of the tab shown in sight)
+    local buttons = {}
+    for _, tab in ipairs({ PROPS, BLOCKS }) do
+        local options = { { label = tab.all, value = tab.all } }
+        for _, t in ipairs(tab.list) do options[#options + 1] = { label = t[1], value = t[1] } end
+        local head, set = Kit.choice(row, { image = icon("themes"),   -- (made when used: one made at start had expired, live 11-20)
+            size = 30, tooltip = tab.tooltip, list_width = 260, options = options, value = chosen(tab), on_change = function(v)
+            tab.shown = nil
+            for _, t in ipairs(tab.list) do if t[1] == v then tab.shown = t end end
+            refresh(tab)
+        end })
+        ours[head:GetAddress()] = true
+        head.Slot:SetVerticalAlignment(2)
+        head:SetVisibility(tabOf(w) == tab and 0 or 1)   -- (0 Visible, 1 Collapsed)
+        buttons[#buttons + 1] = { tab = tab, set = set, head = head }
+    end
+    palettes[row:GetAddress()] = { widget = w, buttons = buttons }
 end)
--- (the button is there on the prop tabs only)
 R.post(PALETTE .. "UpdateSelectedCategoryButton", function(w)
     for _, p in pairs(palettes) do
-        local head = R.valid(p.head)
-        if head and R.valid(p.widget) and p.widget:GetAddress() == w:GetAddress() then head:SetVisibility(propTab(w) and 0 or 1) end
+        if R.valid(p.widget) and p.widget:GetAddress() == w:GetAddress() then
+            for _, b in ipairs(p.buttons) do if R.valid(b.head) then b.head:SetVisibility(tabOf(w) == b.tab and 0 or 1) end end
+        end
     end
 end)
 end

@@ -32,7 +32,7 @@ local W = dofile(scripts .. "support.lua")(R)   -- files, keys, loops, failures 
 local WK = assert(R.packages.WorldKit, "Creative Tools needs WorldKit")   -- the level's objects, changes and undo
 W.editorKeys = dofile(scripts .. "editorkeys.lua")(R, function() return WK.pc() end, Core)   -- the game's editor keys, rebindable
 dofile(scripts .. "world_properties.lua")(R, Core)   -- World Properties on every Creative map
-dofile(scripts .. "switches.lua")(R, Core)   -- links between switches kept in a saved map
+W.links = dofile(scripts .. "switches.lua")(R, Core, WK)   -- links between switches kept in a saved map, by copies, by undo and Replace
 local function log(msg) R.log("CreativeTools", "%s", tostring(msg)) end
 local valid, addrOf = W.valid, W.addrOf
 local function rnd(a, b) if b <= a then return a end return a + math.random() * (b - a) end
@@ -67,8 +67,9 @@ dofile(scripts .. "playtest.lua")(R, Core)
 dofile(scripts .. "layouts.lua")(R, Core, R.packages.WorldKit, dofile(scripts .. "structures.lua"))
 local PK = dofile(scripts .. "picker.lua")(R, Core, R.packages.UIKit, R.packages.UIKit.parts, SET)
 -- The game's prop palette: every prop placeable, locked ones dimmed; themes beside the search (palette.lua).
+local pictureOf = dofile(scripts .. "pictures.lua")(R, (scripts:gsub("Scripts[\\/]$", "") .. "pictures/"))
 dofile(scripts .. "palette.lua")(R, Kit, function(msg) R.log("CreativeTools", "%s", tostring(msg)) end,
-    icon, dofile(scripts .. "variants.lua"))
+    icon, dofile(scripts .. "variants.lua"), pictureOf)
 local stale = true   -- the view (screen dots, gizmo points, texts) is computed again in the next frame step
 local wake           -- (further down) the frame step runs again (WorldKit's loop for the editors)
 local function touch() stale = true; if wake then wake() end end
@@ -129,7 +130,7 @@ local undoBegin, undoEnd = WK.undo.begin, WK.undo.finish
 -- ---------------------------------------------------------------- groups + object explorer (groups.lua)
 local GR   -- (declared first: its undo step below refers to it)
 local toolsBusy   -- (a tool of ours has the mouse: set further down, where the tools are)
-GR = dofile(scripts .. "groups.lua")({ Kit = Kit, W = W, WK = WK, R = R, Core = Core, log = log, get = function(k) return SET[k] end,
+GR = dofile(scripts .. "groups.lua")({ Kit = Kit, W = W, WK = WK, R = R, Core = Core, log = log, pictureOf = pictureOf, get = function(k) return SET[k] end,
     busy = function() return toolsBusy ~= nil and toolsBusy() end,
     icon = icon, dir = scripts:gsub("Scripts[\\/]$", ""),
     undoGroups = function(snap) WK.undo.add("groups", function() local before = snap(); return function() GR.restore(before) end end) end })
@@ -428,7 +429,7 @@ local PL = dofile(scripts .. "plan.lua"){ R = R, Kit = Kit, scripts = scripts, W
 PG, GZ, ALIGN = PL.PG, PL.GZ, PL.ALIGN
 -- Every object sized with the game's scale tools (scaling.lua), the hitbox view (hitboxes.lua: its lines are WorldKit
 -- marks, in the level as the tools' are), a playtest's physics pause and props kept into the map (playtools.lua).
-dofile(scripts .. "scaling.lua")(R)
+dofile(scripts .. "scaling.lua")(R, GR.together)
 dofile(scripts .. "hitboxes.lua"){ R = R, WK = WK, W = W, log = log }
 dofile(scripts .. "playtools.lua"){ R = R, Core = Core, WK = WK, W = W, log = log }
 -- ---------------------------------------------------------------- the pages
@@ -1104,7 +1105,7 @@ local function contactHandle(add, sel, label, whole)
     if whole and get("whole") and #sel > 1 then
         local c, mn, mx = groupBox(sel)
         local h = vmul(vsub(mx, mn), 0.5)
-        add({ id = "contact", label = "contact point", pos = vadd(c, vmul3(h, anchorFrac())),
+        add({ id = "contact", label = "contact point", gizmo = true, pos = vadd(c, vmul3(h, anchorFrac())),
             move = function(np)
                 local d = vsub(np, c)
                 setCustomFrac(stick(v3(h.X > 0.01 and d.X / h.X or 0, h.Y > 0.01 and d.Y / h.Y or 0, h.Z > 0.01 and d.Z / h.Z or 0)))
@@ -1118,7 +1119,7 @@ local function contactHandle(add, sel, label, whole)
         local mn, mx = localBounds(a)
         local c, h = vmul(vadd(mn, mx), 0.5), vmul(vsub(mx, mn), 0.5)
         local loc, Rm, sc = getLoc(a), mFromRot(getRot(a)), getScale(a)
-        add({ id = "contact", label = label, pos = toWorld(a, p), axes = getRot(a),
+        add({ id = "contact", label = label, gizmo = true, pos = toWorld(a, p), axes = getRot(a),
             move = function(np)
                 local l = mApply(mT(Rm), vsub(np, loc))
                 l = v3(sc.X ~= 0 and l.X / sc.X or 0, sc.Y ~= 0 and l.Y / sc.Y or 0, sc.Z ~= 0 and l.Z / sc.Z or 0)
@@ -1141,7 +1142,7 @@ on("Snap").handles = function(add, pc, sel)
         if get("whole") and #sel > 1 then cw, hit = PL.snapTargetGroup(pc, sel, false) else cw, hit = PL.snapTarget(pc, sel[1], false) end
         pos = hit and v3(hit.x, hit.y, hit.z) or vadd(cw, vmul(PL.DROP.way((#sel == 1 or not get("whole")) and sel[1] or nil), 100))
     end
-    add({ id = "landing", label = "landing point", colour = WK.GIZMO_SECOND, pos = pos,
+    add({ id = "landing", label = "landing point", gizmo = true, colour = WK.GIZMO_SECOND, pos = pos,
         move = function(np) local was = S.snapGoal; S.snapGoal = v3(np.X, np.Y, np.Z); if not was then S.gzRebuild = true end end })
 end
 on("Copies").handles = function(add, pc, sel)
@@ -1192,7 +1193,7 @@ on("Copies").handles = function(add, pc, sel)
         for _, p in ipairs(POINTS26) do if f == p then return vadd(gc, vmul3(h, p)) end end
         return np
     end
-    add({ id = "copy1", label = "first copy", colour = WK.GIZMO_SECOND, pos = vadd(c, mApply(R1, off)), frame = mToRot(mMul(mMul(R1, Q), QA)), axes = getRot(base[1]),
+    add({ id = "copy1", label = "first copy", gizmo = true, colour = WK.GIZMO_SECOND, pos = vadd(c, mApply(R1, off)), frame = mToRot(mMul(mMul(R1, Q), QA)), axes = getRot(base[1]),
         move = function(np) np = onPoint(np); local o = mApply(mT(R1), vsub(np, c)); set("offX", r2(o.X / 100, 3)); set("offY", r2(o.Y / 100, 3)); set("offZ", r2(o.Z / 100, 3)) end,
         turn = function(r) stepRotSet(mToRot(mMul(mMul(mT(R1), mFromRot(r)), mT(QA)))) end })
 end
@@ -1200,7 +1201,7 @@ on("Measure").handles = function(add)
     for _, k in ipairs({ "a", "b" }) do
         local q = S.measure[k]
         if q then
-            add({ id = "m" .. k, label = "point " .. k, colour = k == "b" and WK.GIZMO_SECOND or nil, pos = v3(q.x, q.y, q.z),
+            add({ id = "m" .. k, label = "point " .. k, gizmo = true, colour = k == "b" and WK.GIZMO_SECOND or nil, pos = v3(q.x, q.y, q.z),
                 move = function(np) S.measure[k] = { x = np.X, y = np.Y, z = np.Z } end })
         end
     end
@@ -1309,8 +1310,12 @@ local function frameTick()
         stale = false
         local sel = selection(pc)
         updateMarkers(pc, sel)
-        -- (a drag keeps its handles: they hold only numbers)
-        if not GZ.dragging() then S.handles = gizmoHandles(pc, sel) end
+        -- (a drag keeps its handle - it holds only numbers; the tool's other points follow it)
+        local held
+        for _, h in ipairs(GZ.dragging() and S.handles or {}) do if h.id == GZ.active() then held = h end end
+        local handles = gizmoHandles(pc, sel)
+        for i, h in ipairs(handles) do if held and h.id == held.id then handles[i] = held end end
+        S.handles = handles
         -- (another tool or page - the focus moved too: the gizmo put away by its x is back, TODO 309)
         local pagesNow = table.concat(shownPages(), ",")
         if pagesNow ~= S.gizmoPages then S.gizmoPages = pagesNow; GZ.back("another tool or page") end

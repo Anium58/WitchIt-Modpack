@@ -11,6 +11,7 @@ StaticFindObject=function(path)
     return path
 end
 local pre,post,events,keys,frames,held,on_key={},{},{},{},{},false,{}
+local typing=false   -- (a text field has the keyboard)
 local playtest=false   -- (where the player is: the runtime's place, Creative or a Playtest)
 local R={log=function() end,values=function(t) return t end,valid=function(v) return v end,
     native={on_key=function(path,fn) on_key[path]=fn end},
@@ -21,7 +22,7 @@ local R={log=function() end,values=function(t) return t end,valid=function(v) re
     hotkey=function(id) local k=keys[id];return {id=id,current=k.chord,spare=k.spare or 'Disabled'} end,
     -- (as the runtime: the key works where one of its places is the player's)
     key_here=function(id) for _,p in ipairs(keys[id].about.places) do if p==(playtest and 'playtest' or 'creative') then return true end end;return false end,
-    key_held=function() return held end,
+    key_held=function() return held end,typing=function() return typing end,
     next_frame=function(fn) frames[#frames+1]=fn end}
 R.finally=R.finally or function(fn,after,...) local r=table.pack(xpcall(fn,debug.traceback,...)) after() if not r[1] then error(r[2],0) end return table.unpack(r,2,r.n) end   -- (the runtime's)
 local calls={}
@@ -47,6 +48,13 @@ assert(not keys['editor.delete'],'Delete is not rebindable')
 -- On the game's keys: nothing held back, our keys do nothing.
 assert(not fire(C..'InpActEvt_LeftShift_K2Node_InputKeyEvent_20'))
 keys['editor.group'].fn('Shift');assert(#calls==0)
+-- Ctrl of a chord typed in a text field does not take the camera down (Anium 20.12); let go, it is passed on.
+assert(not fire(SPECTATOR..':InpActEvt_LeftControl_K2Node_InputKeyEvent_2'),'Ctrl goes down')
+typing=true
+assert(fire(SPECTATOR..':InpActEvt_LeftControl_K2Node_InputKeyEvent_2')==true and fire(SPECTATOR..':InpActEvt_C_K2Node_InputKeyEvent_0')==true,'not while typing')
+assert(not fire(SPECTATOR..':InpActEvt_LeftControl_K2Node_InputKeyEvent_3'),'its release goes through')
+assert(not fire(C..'InpActEvt_LeftShift_K2Node_InputKeyEvent_20'),'the other keys as before')
+typing=false
 -- Shift moved to Ctrl: the game's Shift is held back; Ctrl presses and, let go, releases it.
 keys['editor.group'].chord='Ctrl'
 assert(fire(C..'InpActEvt_LeftShift_K2Node_InputKeyEvent_20')==true,'the game\'s own Shift is held back')

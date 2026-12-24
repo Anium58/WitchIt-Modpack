@@ -128,9 +128,9 @@ end
 do
     local on
     local pre, post = {}, {}
-    dofile('candidate/anium/CreativeToolsPlus/Scripts/scaling.lua'){on = function(event, fn) assert(event == 'actor_beginning'); on = fn end,
+    dofile('candidate/anium/CreativeToolsPlus/Scripts/scaling.lua')({on = function(event, fn) assert(event == 'actor_beginning'); on = fn end,
         valid = function(a) return a end, values = function(t) return t end,
-        pre = function(path, fn) pre[path:match(':(.+)$')] = fn end, post = function(path, fn) post[path:match(':(.+)$')] = fn end}
+        pre = function(path, fn) pre[path:match(':(.+)$')] = fn end, post = function(path, fn) post[path:match(':(.+)$')] = fn end}, function(a, b) return a.group ~= nil and a.group == b.group end)
     local function actor(class, flag) return {IsScalable = flag, GetClass = function() return {GetFName = function() return {ToString = function() return class end} end} end} end
     local door, lever, start, sphere, barrel, pad = actor('BP_HunterBlockingPhysicalDoor02_C', false), actor('BP_LeverSwitch_C', false),
         actor('BP_WitchPlayerStart_C', false), actor('BP_WorldProperties_C', false), actor('B_Barrel_C', {}), actor('BP_SpringPadMushroom_C', false)
@@ -160,6 +160,30 @@ do
     local function clamp(a, wanted) local v; post.DetermineClampActorScale(nil, a, wanted, {set = function(_, x) v = x end}); return v end
     assert(clamp(block, 400) == 400 and clamp(lamp, 0.01) == 0.01 and clamp(block, -2) == 0, 'any size of 0 or more')
     assert(clamp(start, 7) == nil, 'a block the game does not size keeps its own')
+    -- a number typed for a group: what of it is selected changes by as much as the first did (Anium 20.12: 1 and 0.5,
+    -- 0.5 typed -> 0.5 and 0.25), the others take the number
+    StaticFindObject = StaticFindObject or function(p) return p end
+    local function member(class, group, x, y, z)
+        local a = sized(class, x, y, z); a.group = group
+        a.GetAddress = function() return a end
+        a.IsA = function(_, c) return class == 'B_Barrel_C' and tostring(c):find('B_StaticMeshProp') ~= nil end
+        return a
+    end
+    local function type_size(list, set)   -- (set: what the game does with the number)
+        local tab = {TargetActor = list[1], OwningCreativePlayerController = {SelectedActors = list}}
+        pre.UpdateScaleOfAllActors(tab)
+        for _, a in ipairs(list) do local s = a.scale; a.scale = {X = s.X, Y = s.Y, Z = s.Z}; set(a.scale) end
+        post.UpdateScaleOfAllActors(tab)
+    end
+    local big, small, plank, prop, outside, pad2 = member('BP_Block_C', 1, 1, 1, 1), member('BP_Block_C', 1, .5, .5, .5), member('BP_Block_C', 1, 1, 1, 3),
+        member('B_Barrel_C', 1, 2, 2, 2), member('BP_Block_C', nil, .5, .5, .5), member('BP_SpringPad_C', nil, 1, 1, 1)
+    type_size({big, small, plank, prop, outside, pad2}, function(s) s.X, s.Y, s.Z = .5, .5, .5 end)
+    assert(big.scale.X == .5 and small.scale.X == .25 and small.scale.Z == .25, 'the smaller one stays half of the bigger')
+    assert(plank.scale.X == .5 and plank.scale.Z == 1.5 and prop.scale.Y == 1, 'each keeps its own shape')
+    assert(outside.scale.X == .5 and pad2.scale.X == .5, 'not of the group: the number')
+    type_size({big, small, prop, pad2}, function(s) s.Y = 2 end)
+    assert(big.scale.Y == 2 and small.scale.Y == 1 and small.scale.X == .25, 'one side typed: that side alone')
+    assert(prop.scale.Y == 1 and pad2.scale.X == 2 and pad2.scale.Y == 2, 'a prop keeps one size on every side, a pad too')
     print('PASS scaling: every object but spawn points and World Properties, at any size; spring pads and lights only alike on every axis')
 end
 

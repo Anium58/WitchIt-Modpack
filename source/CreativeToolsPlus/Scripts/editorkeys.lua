@@ -107,13 +107,16 @@ return function(R, pc, Core)
                 if path:find(BASE, 1, true) and not player:IsA(StaticFindObject(CREATIVE:sub(1, -2))) then return end
                 if which and not k.pawn then stand_up(player, k, which) end
                 if not R.key_here(k.id) then return end
+                -- (Ctrl held for a chord of a text field - copy, paste, undo - is the field's: the camera went down
+                -- while typing, Anium 20.12)
+                if k.pawn and which == 'press' and R.typing() then return true end
                 return hold_back(chord)
             end)
         end
         watch(k.press, k.chord, 'press')
         if k.release then watch(k.release, k.chord, 'release') end
         for _, path in ipairs(k.also or {}) do watch(path, k.chord) end
-        if k.second then watch(k.second.press, k.second.chord); watch(k.second.release, k.second.chord) end
+        if k.second then watch(k.second.press, k.second.chord, 'press'); watch(k.second.release, k.second.chord) end
         -- (the game's own keys do the action themselves; any other key given, in either slot, calls it)
         R.key(k.id, k.chord, function(chord)
             if chord == k.chord or k.second and chord == k.second.chord then return end

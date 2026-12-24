@@ -246,6 +246,11 @@ local function groupOfActor(a)
     local k = keyOf(a, false)
     return k and G.objs[k] and G.objs[k].parent or nil
 end
+-- Two objects of one (top) group.
+local function together(a, b)
+    local g, h = groupOfActor(a), groupOfActor(b)
+    return g ~= nil and h ~= nil and rootOf(g) == rootOf(h)
+end
 local function kidsOf(gid)
     local gs, os_ = {}, {}
     for id, g in pairs(G.groups) do if g.parent == gid then gs[#gs + 1] = id end end
@@ -439,12 +444,10 @@ end
 
 local function boxText(tb) return tb:GetText():ToString() end
 
--- object pictures: the game's own icon textures (PropIcons/<class> for props, PlacableActorIcons/<class> for
--- blocks, lights ...), shown in a plain Image - no game widgets are created. Asked for as a row shows one, never
--- waited for (R.on_asset): the picture is put when its texture is in; the folder without it has none (no picture).
+-- object pictures (pictures.lua), shown in a plain Image - no game widgets are created. Asked for as a row shows one,
+-- never waited for: the picture is put when it is in; an object without one has none.
 local ICON = 44
-local ICON_DIRS = { "PropIcons", "PlacableActorIcons" }
--- An object's picture (the game's icon) in parent, size px square (empty until it is in, or when there is none).
+-- An object's picture in parent, size px square (empty until it is in, or when there is none).
 local function picture(parent, cname, size)
     local tree = parent:GetOuter()
     local box = WK.construct("SizeBox", tree)
@@ -456,14 +459,12 @@ local function picture(parent, cname, size)
         if slot.SetVerticalAlignment then slot:SetVerticalAlignment(2) end
         if slot.SetHorizontalAlignment then slot:SetHorizontalAlignment(2) end
     end
-    for _, dir in ipairs(ICON_DIRS) do
-        C.R.on_asset("/Game/UserInterface/PropCollection/" .. dir .. "/" .. cname .. "." .. cname, function(tex)
-            if not (tex and valid(box)) then return end
-            local img = WK.construct("Image", tree)
-            img:SetBrushFromTexture(tex, false)
-            box:SetContent(img)
-        end)
-    end
+    C.pictureOf(cname, function(texture)
+        if not valid(box) then return end
+        local img = WK.construct("Image", tree)
+        img:SetBrushFromTexture(texture, false)
+        box:SetContent(img)
+    end)
     return box
 end
 
@@ -533,6 +534,7 @@ local function exportGroup(pc)
     local mapName = G.mapName or "?"
     mapName = mapName:gsub("%.[%w]+$", "")
     local data = { version = 1, name = groupName(root), map = mapName, date = os.date("%Y-%m-%d %H:%M"), groups = {}, objs = {} }
+    local stored, place = {}, {}   -- (the objects as stored, and each one's number there)
     local function walk(gid, depth)
         if depth > 100 then return end
         data.groups[gid] = { name = groupName(gid), parent = (gid ~= root) and G.groups[gid].parent or nil }
@@ -543,16 +545,22 @@ local function exportGroup(pc)
                 local l, r, sc = a:K2_GetActorLocation(), a:K2_GetActorRotation(), a:GetActorScale3D()
                 local rec = { cls = classPath(a), x = l.X - base.X, y = l.Y - base.Y, z = l.Z - base.Z,
                     pitch = r.Pitch, yaw = r.Yaw, roll = r.Roll, sx = sc.X, sy = sc.Y, sz = sc.Z,
-                    parent = gid, name = G.objs[k].name, mat = C.R.values(a.SavedMaterialIndices),
+                    parent = gid, name = G.objs[k].name, mat = WK.isA(a, WK.PLACEABLE) and C.R.values(a.SavedMaterialIndices) or nil,
                     act = readBool(a, "Activated"), awake = readBool(a, "StartAwake"), frozen = readBool(a, "IsFreezed"),
                     breaks = readBool(a, "BreaksAfterUse") }
                 if WK.isA(a, WK.LIGHT) then local col = a.Color; rec.color = { col.X, col.Y, col.Z } end
-                if rec.cls then data.objs[#data.objs + 1] = rec end
+                if rec.cls then data.objs[#data.objs + 1] = rec; stored[#data.objs] = a; place[addrOf(a)] = #data.objs end
             end
         end
         for _, cid in ipairs(gs) do walk(cid, depth + 1) end
     end
     walk(root, 0)
+    -- (a switch's links to the group's objects, by their numbers)
+    for i, a in ipairs(stored) do
+        local links = {}
+        for _, target in ipairs(W.links.targets(a) or {}) do links[#links + 1] = place[addrOf(target)] end
+        if #links > 0 then data.objs[i].links = links end
+    end
     data.root = root
     data.count = #data.objs
     -- a file name of its own (group names like "Group 1" repeat in every map)
@@ -597,8 +605,8 @@ importGroup1 = function(pc, name)
         G.groups[map[gid]] = { name = g.name, parent = g.parent and map[g.parent] or nil, open = false }
     end
     local made, failed = 0, 0
-    local placed = {}
-    for _, o in ipairs(data.objs) do
+    local placed, byNumber = {}, {}
+    for i, o in ipairs(data.objs) do
         local a, err = WK.spawn(pc, o.cls, { X = at.X + o.x, Y = at.Y + o.y, Z = at.Z + o.z },
             { Pitch = o.pitch or 0, Yaw = o.yaw or 0, Roll = o.roll or 0 }, { X = o.sx or 1, Y = o.sy or 1, Z = o.sz or 1 },
             { act = o.act, awake = o.awake, frozen = o.frozen, breaks = o.breaks, color = o.color, mat = o.mat })
@@ -607,10 +615,16 @@ importGroup1 = function(pc, name)
             local k = keyOf(a, true)
             if k then G.objs[k].parent = o.parent and map[o.parent] or nil; G.objs[k].name = o.name end
             placed[#placed + 1] = a
+            byNumber[i] = a
         else
             failed = failed + 1
             if err and err:find("limit") then break end
         end
+    end
+    for i, o in ipairs(data.objs) do
+        local targets = {}
+        for _, n in ipairs(byNumber[i] and o.links or {}) do targets[#targets + 1] = byNumber[n] end
+        W.links.link(byNumber[i], targets)
     end
     tidy()
     if #placed > 0 then selectOnly(pc, placed, false) end
@@ -1075,7 +1089,7 @@ return {
     objectsChanged = function() cached = nil; tidy() end,
     toggleExplorer = function() window.toggle(); if window.shown() then resolveAll() end; return window.shown() end,
     goTo = function(pc, list) goTo(pc, list) end,
-    restore = restore, groupActors = groupActors,
+    restore = restore, groupActors = groupActors, together = together,
     select = function(pc, list) selectOnly(pc, list, false) end,
     keyFor = function(a) return keyOf(a, true) end, actorFor = function(k) return actorOf(k) end,
     saveCurves = function(d) G.curves = d; tidy() end, loadCurves = function() return G.curves end,

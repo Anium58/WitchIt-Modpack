@@ -182,10 +182,19 @@ local function runPlan(pc, plan, what)
     if #plan == 0 then warn(plan.why or "select something first"); return list end
     if not owns() then warn("only the host can make copies"); return list end
     local made, why = 0, nil
+    -- (the n-th copies of the objects are one set: linked among themselves as the originals are)
+    local sets, nth = {}, {}
     for _, p in ipairs(plan) do
         local new, err = placeCopy(pc, p[1], p[2], p[3], p[4])
-        if new then made = made + 1; list[#list + 1] = new else why = err; if err and err:find("limit") then break end end
+        local key = addrOf(p[1])
+        nth[key] = (nth[key] or 0) + 1
+        if new then
+            made = made + 1; list[#list + 1] = new
+            local set = sets[nth[key]] or {}
+            sets[nth[key]] = set; set[#set + 1] = { p[1], new }
+        else why = err; if err and err:find("limit") then break end end
     end
+    for _, set in pairs(sets) do W.links.relink(set) end
     if made < #plan then warn(what .. ": " .. made .. " of " .. #plan .. " made" .. (why and (" - " .. why) or ""))
     else status(what .. ": " .. made .. " made") end
     return list
@@ -395,7 +404,9 @@ local function replaceSel(pc, sel)
     local old = {}
     for _, a in ipairs(sel) do if not m or addrOf(a) ~= addrOf(m) then old[#old + 1] = a end end
     local size = not (get("keepScale") or not m) and getScale(m)
+    local links = W.links.around(old)   -- (levers' links go over to the new ones)
     local made = WK.replace(pc, old, function(pose) return makeLike(pc, model, pose.loc, pose.rot, size or pose.scale) end)
+    W.links.restore(links)
     if made < #old then return warn("replaced " .. made .. " of " .. #old .. " (the game's object limit); undo puts the old ones back") end
     status("replaced " .. made .. " object(s) with " .. model.name)
 end

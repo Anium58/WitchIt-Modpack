@@ -55,7 +55,9 @@ end
 local P = '/Game/Blueprints/Props/'
 local variants = {[P .. 'BP_Cloth11_C.BP_Cloth11_C'] = P .. 'BP_Cloth01_C.BP_Cloth01_C',
     [P .. 'BP_Cloth12_C.BP_Cloth12_C'] = P .. 'BP_Cloth02_C.BP_Cloth02_C'}
-dofile('candidate/anium/CreativeToolsPlus/Scripts/palette.lua')(R, {}, function(m) logs[#logs + 1] = m end, function() end, variants)
+local asked = {}   -- an object's class -> what waits for its picture
+dofile('candidate/anium/CreativeToolsPlus/Scripts/palette.lua')(R, {}, function(m) logs[#logs + 1] = m end, function() end, variants,
+    function(cname, fn) asked[cname] = fn end)
 assert(said['/Game/Materials/M_Grayscale.M_Grayscale'], 'the grey material is said as the palette starts, never loaded at its use')
 
 local PALETTE = '/Game/Blueprints/Gamemodes/CreativeMode/WB_PropCollectionWidgetCreative.WB_PropCollectionWidgetCreative_C:'
@@ -123,7 +125,8 @@ assert(#uo:get() == 1 and uo:get()[1].StructureClass == gate, 'utility keeps lea
 
 -- The black frame on a taken-out object's button, not on another; its name in the tooltip.
 local function button(cls)
-    local grid = game.stub('/Game/UserInterface/UIElements/WB_GridButton.WB_GridButton_C', {IconBorder = game.stub('/Script/UMG.Border', {SetBrushColor = function(self, c) self.c = c end})})
+    local grid = game.stub('/Game/UserInterface/UIElements/WB_GridButton.WB_GridButton_C', {IconBorder = game.stub('/Script/UMG.Border', {SetBrushColor = function(self, c) self.c = c end}),
+        SetIconImage = function(self, texture) self.image = texture end})
     local b = {GridButton = grid, StructureClass = cls}
     function b:IsA(c) return c == BUTTONCLASS end
     game.stub('/Game/UserInterface/PropCollection/WB_PropButton.WB_PropButton_C', b)   -- (a child of WB_TileViewButton_C)
@@ -132,6 +135,15 @@ end
 local TILE = '/Game/UserInterface/UIElements/MenuTileView/WB_TileViewButton.WB_TileViewButton_C:SetButtonParameters'
 local b1, g1 = button(drum); hooks[TILE](b1)
 assert(g1.IconBorderColor.R == 0 and g1.IconBorderColor.A == 1 and g1.IconBorder.c == g1.IconBorderColor, 'black frame')
+-- A taken-out prop's picture, by its class (the game's list has none for it - Anium 20.12); a block has its own.
+asked.B_Drum_C('drum picture')
+assert(g1.image == 'drum picture', 'a taken-out prop shows its picture once it is in')
+b1.StructureClass = sign
+asked.B_Drum_C('late picture')
+assert(g1.image == 'drum picture', 'not on a tile that shows another object by then')
+b1.StructureClass = drum
+hooks[TILE](button(gate))
+assert(not asked.BP_SaloonDoors_C, 'a taken-out block keeps the picture its class names')
 local b2, g2 = button(sign); hooks[TILE](b2)
 assert(g2.IconBorderColor == nil, 'an offered block keeps the game\'s frame')
 local tip = {Name = game.stub('/Script/UMG.TextBlock', {SetText = function(self, t) self.t = t end}),
@@ -146,3 +158,15 @@ local ws = palette(5, 'saloon d'); ws.StructureClasses = {gate}
 hooks[PALETTE .. 'GetStructureTileViewDatas'](ws, so, sf)
 assert(#so:get() == 1, 'found by its own name too')
 print('PASS Creative Tools palette: objects taken out of the editor are offered with a black frame')
+
+-- The pictures: the game's by class, this mod's for the one the game ships none of.
+local want = {}
+local of = dofile('candidate/anium/CreativeToolsPlus/Scripts/pictures.lua')({picture = function(file) return file end,
+    on_asset = function(path, fn) want[#want + 1] = path; fn(path:find('/PropIcons/', 1, true) and path or nil) end}, 'pictures/')
+local texture
+of('B_Key_C', function(t) texture = t end)
+assert(#want == 2 and texture == '/Game/UserInterface/PropCollection/PropIcons/B_Key_C.B_Key_C', 'the picture the game ships')
+of('B_YoureWinner_C', function(t) texture = t end)
+assert(#want == 2 and texture == 'pictures/B_YoureWinner_C.png', 'the winner cup: the mod\'s own')
+assert(io.open('candidate/anium/CreativeToolsPlus/pictures/B_YoureWinner_C.png', 'rb'), 'it is in the package'):close()
+print('PASS Creative Tools pictures: an object taken out of the editor has its picture')

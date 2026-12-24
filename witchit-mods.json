@@ -50,6 +50,19 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "b6ba48a8e88640130acb53d20f8f03decca5e3f6d77ee1777c8484e2eef43605"
+    },
+    "0.1.5": {
+     "folders": [
+      "CreativeToolsPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.4",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
+     },
+     "sha256": "5573a1eb9128c83cfd312f0900f56dd44ad5f97934b531a7427465a2423ca03a"
     }
    }
   },

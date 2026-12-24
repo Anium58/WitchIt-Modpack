@@ -105,7 +105,7 @@ os.remove(dir); os.execute('mkdir -p ' .. dir)
 local f = io.open(dir .. '/pages.lua', 'w'); f:write('return function() return {} end'); f:close()
 local S = {brush = {models = {{cls = '/Game/B_Barrel.B_Barrel_C', cname = 'Barrel', name = 'Barrel'}}}}
 local said
-local PL = dofile('candidate/anium/CreativeToolsPlus/Scripts/plan.lua')({R = R, W = {}, WK = setmetatable({
+local PL = dofile('candidate/anium/CreativeToolsPlus/Scripts/plan.lua')({R = R, W = {links = {around = function() return {} end, restore = function() end}}, WK = setmetatable({
         spawn = function(_, cls, loc) local x = actor('Barrel', loc.X); return x end}, {__index = WK}),
     v3 = M.v3, vadd = M.vadd, vsub = M.vsub, vmul = M.vmul, vmul3 = M.vmul3, vlen = M.vlen, vnorm = M.vnorm,
     scripts = dir .. '/', GR = GR, S = S, get = function(k) return k == 'keepScale' end, set = function() end,
