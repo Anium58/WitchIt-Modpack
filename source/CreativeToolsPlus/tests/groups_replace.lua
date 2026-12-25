@@ -65,6 +65,7 @@ local R = {on = function() end, post = function() end, pre = function() end, sav
     codes = {LEFT_MOUSE = 1, SHIFT = 2, CTRL = 3}, next_frame = function(fn) frames[#frames + 1] = fn end,
     native = {on_input = function() end, key_down = function() return false end, file_list = function() return {} end},
     packages = {MapMarkers = {marker = function() return nil end}}}
+W.copies = dofile('candidate/anium/CreativeToolsPlus/Scripts/copies.lua')(R, {CREATIVE_GS = 'GS', owns = function() return true end})
 local GR
 GR = dofile('candidate/anium/CreativeToolsPlus/Scripts/groups.lua')({Kit = Kit, W = W, WK = WK, R = R,
     Core = {owns = function() return true end, session = function() return {mode = 'creative'} end},

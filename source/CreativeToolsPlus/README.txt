@@ -26,6 +26,7 @@ Several objects selected: "Acts on" switch (Copies, Mirror, Move & Turn, Snap pa
 Groups (mod data - the map file is not changed, maps stay vanilla)
   G    groups everything selected (objects, and whole groups of selected objects) into a new group.
        Groups can hold groups: any size, any depth.
+       A copy of a whole group is a group of its own, with its inner groups.
   U    takes the selected group apart (one level).
   E    hold it while clicking: the click picks just one object of a group (the explorer also has a
        "Single pieces" switch that keeps it on).

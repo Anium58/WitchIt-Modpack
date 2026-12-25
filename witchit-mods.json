@@ -63,6 +63,19 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "5573a1eb9128c83cfd312f0900f56dd44ad5f97934b531a7427465a2423ca03a"
+    },
+    "0.1.6": {
+     "folders": [
+      "CreativeToolsPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.4",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
+     },
+     "sha256": "94727489ab4a1b9ddec5ef9fbeef40d3747a2d18c1e3652a39edb66cc83217b7"
     }
    }
   },
@@ -104,6 +117,28 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "4f5b8617b20c3a1a851f47446d5185dddf37b9430966e8a8f63a078e89adcdfe"
+    }
+   }
+  },
+  "witch-cursor": {
+   "description": "The witch's hand as the mouse cursor, which the game asks for but does not ship.",
+   "folders": [
+    "WitchCursor"
+   ],
+   "name": "Witch cursor",
+   "sync": false,
+   "tags": [
+    "client"
+   ],
+   "versions": {
+    "0.1.0": {
+     "folders": [
+      "WitchCursor"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.4"
+     },
+     "sha256": "8c8d18ca5c47e8ec5e6a3abb07205002be207bbf3cf691af6e2ce66147bffecb"
     }
    }
   }

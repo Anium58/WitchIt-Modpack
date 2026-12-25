@@ -9,7 +9,7 @@
 -- links like those the author makes by hand. A target that was not copied stays the original's alone.
 -- And a deleted object's links come back with it (undo), and go over to the object Replace puts in its place: the game
 -- forgets them with the object.
-return function(R,C,WK)
+return function(R,C,WK,copies)
     local SWITCH = "/Game/Blueprints/StaticProps/Placeable/Utility/BP_Switch.BP_Switch_C"
     local function near(a, b) return math.abs(a.X - b.X) < .5 and math.abs(a.Y - b.Y) < .5 and math.abs(a.Z - b.Z) < .5 end
     R.post("/Game/Blueprints/Match/BFL_MapLayoutLoading.BFL_MapLayoutLoading_C:StoreMapLayout",
@@ -81,9 +81,8 @@ return function(R,C,WK)
         for _, target in ipairs(R.values(actor.TargetList)) do if R.valid(target) then out[#out + 1] = target end end
         return out
     end
-    -- made: { {original, copy}, ... } copied together.
+    -- made: { {original, copy}, ... } copied together (copies.lua).
     local function relink(made)
-        if #made < 2 then return end
         local copyOf, links = {}, 0
         for _, p in ipairs(made) do copyOf[p[1]:GetAddress()] = p[2] end
         for _, p in ipairs(made) do
@@ -140,16 +139,6 @@ return function(R,C,WK)
         local kept = around(list)
         if #kept > 0 then WK.undo.add(kept, function() return function() restore(kept) end end) end
     end)
-    -- (the game's copy of a selection tells its pairs, on the machine that runs the level; the tools' copies are made
-    -- one by one, so the tools give theirs - plan.lua)
-    R.post(C.CREATIVE_GS .. ":NotifyDuplicatedActors", function(_, pairs_)
-        if not C.owns() then return end
-        local made = {}
-        pairs_:ForEach(function(original, copy)
-            local a, b = R.valid(original:get()), R.valid(copy:get())
-            if a and b then made[#made + 1] = {a, b} end
-        end)
-        relink(made)
-    end)
-    return {link = link, targets = targetsOf, relink = relink, around = around, restore = restore}
+    copies.on(relink)
+    return {link = link, targets = targetsOf, around = around, restore = restore}
 end

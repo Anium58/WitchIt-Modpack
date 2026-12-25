@@ -32,7 +32,8 @@ local W = dofile(scripts .. "support.lua")(R)   -- files, keys, loops, failures 
 local WK = assert(R.packages.WorldKit, "Creative Tools needs WorldKit")   -- the level's objects, changes and undo
 W.editorKeys = dofile(scripts .. "editorkeys.lua")(R, function() return WK.pc() end, Core)   -- the game's editor keys, rebindable
 dofile(scripts .. "world_properties.lua")(R, Core)   -- World Properties on every Creative map
-W.links = dofile(scripts .. "switches.lua")(R, Core, WK)   -- links between switches kept in a saved map, by copies, by undo and Replace
+W.copies = dofile(scripts .. "copies.lua")(R, Core)   -- what was copied together, told to those who keep what ties objects
+W.links = dofile(scripts .. "switches.lua")(R, Core, WK, W.copies)   -- links between switches kept in a saved map, by copies, by undo and Replace
 local function log(msg) R.log("CreativeTools", "%s", tostring(msg)) end
 local valid, addrOf = W.valid, W.addrOf
 local function rnd(a, b) if b <= a then return a end return a + math.random() * (b - a) end

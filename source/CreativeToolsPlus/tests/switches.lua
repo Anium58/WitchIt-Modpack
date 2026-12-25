@@ -22,7 +22,7 @@ StaticFindObject=function(p) return p end
 local level,gone,deleting,steps={},{},nil,{}
 local WK={fullName=function(a) return a.name end,resolve=function(n) return level[n] end,gone=function(a) return gone[a]==true end,
     on_deleting=function(fn) deleting=fn end,undo={add=function(_,make) steps[#steps+1]=make() end}}
-local links=dofile('candidate/anium/CreativeToolsPlus/Scripts/switches.lua')(R,C,WK)
+local links=dofile('candidate/anium/CreativeToolsPlus/Scripts/switches.lua')(R,C,WK,dofile('candidate/anium/CreativeToolsPlus/Scripts/copies.lua')(R,C))
 local store=hooks['/Game/Blueprints/Match/BFL_MapLayoutLoading.BFL_MapLayoutLoading_C:StoreMapLayout']
 
 local function actor(x,targets)

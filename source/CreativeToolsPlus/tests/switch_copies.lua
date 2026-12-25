@@ -88,8 +88,9 @@ R.values = dofile('candidate/runtime-source/WitchItRuntime/Scripts/values.lua').
 R.log = function() end
 R.finally = function(fn, after, ...) local r = table.pack(fn(...)); after(); return table.unpack(r, 1, r.n) end
 StaticFindObject = function(p) return p end
+W.copies = dofile('candidate/anium/CreativeToolsPlus/Scripts/copies.lua')(R, {CREATIVE_GS = 'GS', owns = function() return true end})
 W.links = dofile('candidate/anium/CreativeToolsPlus/Scripts/switches.lua')(R, {CREATIVE_GS = 'GS', owns = function() return true end,
-    session = function() return {pc = pc} end}, WK)
+    session = function() return {pc = pc} end}, WK, W.copies)
 local GR
 GR = dofile('candidate/anium/CreativeToolsPlus/Scripts/groups.lua')({Kit = Kit, W = W, WK = WK, R = R,
     Core = {owns = function() return true end, session = function() return {mode = 'creative'} end},
@@ -128,6 +129,44 @@ local by_object = PL.runPlanGroup(pc, {{first, at(1)}, {first, at(4)}, {second, 
 check({by_object[1], by_object[3], by_object[5]}, 'object after object: the first copy of each is one set'); check({by_object[2], by_object[4], by_object[6]}, 'the second copy of each')
 assert(#first.TargetList == 2 and first.TargetList[1] == door, 'the originals keep theirs')
 print('PASS switch links: kept between the copies the tools make')
+
+-- ------------------------------------------------------------ a group copied is a group of its own (Anium 24.12)
+do
+    local lamp, post, bulb, loose = put('Crate', 10), put('Crate', 20), put('Crate', 30), put('Crate', 40)
+    GR.groupActors(pc, {post, bulb}, 'Head')
+    GR.groupActors(pc, {lamp, post, bulb}, 'Lamp')
+    -- (the objects by the group they are in, a group by the names of those it is in)
+    local function where()
+        local rec, out = GR.record(), {}
+        for _, o in pairs(rec.objs) do
+            local path, gid = '', o.parent
+            while gid do path = '/' .. rec.groups[gid].name .. path; gid = rec.groups[gid].parent end
+            out[o.x] = path
+        end
+        return out
+    end
+    local w = where()
+    assert(w[10] == '/Lamp 2' and w[20] == '/Lamp 2/Head 1' and w[30] == '/Lamp 2/Head 1', 'grouping a whole group keeps it inside the new one')
+    local snaps = #undoSnaps
+    PL.runPlanGroup(pc, {{lamp, at(110)}, {post, at(120)}, {bulb, at(130)}, {loose, at(140)}, {lamp, at(210)}, {post, at(220)}, {bulb, at(230)}, {loose, at(240)}}, 'copies', false)
+    w = where()
+    assert(w[110] and w[120]:find('^' .. w[110] .. '/Head %d+$') and w[130] == w[120] and w[140] == nil, 'its copy: a group with its group in it; a loose object stays loose')
+    assert(w[210] and w[210] ~= w[110] and w[220]:find('^' .. w[210] .. '/Head %d+$') and w[230] == w[220], 'the second copy: another one')
+    assert(w[10] == '/Lamp 2' and w[20] == '/Lamp 2/Head 1' and #undoSnaps > snaps, 'the original as it was, and the undo has it')
+    local halves = PL.runPlanGroup(pc, {{lamp, at(310)}, {post, at(320)}}, 'copies', false)
+    w = where()
+    assert(#halves == 2 and w[310] == nil and w[320] == nil, 'pieces of a group: copies in none')
+    PL.runPlanGroup(pc, {{post, at(420)}, {bulb, at(430)}}, 'copies', false)
+    w = where()
+    assert(w[420] and w[420]:find('^/Head %d+$') and w[430] == w[420], 'a whole group inside another: a group of its own')
+    PL.runPlanGroup(pc, {{lamp, at(510)}, {post, at(520)}, {bulb, at(530)}}, 'copies', true, {lamp, post, bulb})
+    w = where()
+    assert(w[10]:find('^/copies %d+/Lamp 2$') and w[510]:find('^/copies %d+/Lamp %d+$') and w[510] ~= w[10] and w[520]:find('^' .. w[510] .. '/Head %d+$'),
+        'with "Group": one group of the original and its copies, each still a group')
+    GR.restore(undoSnaps[snaps + 1])
+    assert(where()[10] == '/Lamp 2', 'undone: as before the copies')
+end
+print('PASS groups: a copied group is a new group, nested ones too; pieces are not')
 
 -- ------------------------------------------------------------ a group saved to the library and placed again
 WK.selection = function() return {first} end

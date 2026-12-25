@@ -292,21 +292,75 @@ local function restore(snap)
     G.nextG, G.nextO = math.max(G.nextG, snap.nextG), math.max(G.nextO, snap.nextO)
     tidy()
 end
--- put these (new) objects into one new group and select them (curve / copies)
+-- A new, empty group within parent (nil: a top one), named label and its number.
+local function newGroup(label, parent)
+    local id = "g" .. G.nextG
+    G.groups[id] = { name = label .. " " .. G.nextG, parent = parent, open = false }
+    G.nextG = G.nextG + 1
+    return id
+end
+-- What these objects are, by keys: the groups that are among them whole (of nested ones the outermost), and the objects
+-- of none of those.
+local function wholes(keys)
+    local has, known = {}, {}
+    for _, k in ipairs(keys) do has[k] = true end
+    local function whole(gid)
+        if known[gid] == nil then
+            local gs, os_ = kidsOf(gid)
+            known[gid] = true
+            for _, k in ipairs(os_) do if not has[k] and actorOf(k) then known[gid] = false end end
+            for _, id in ipairs(gs) do if not whole(id) then known[gid] = false end end
+        end
+        return known[gid]
+    end
+    local groups, objs, taken = {}, {}, {}
+    for _, k in ipairs(keys) do
+        local gid, top = G.objs[k].parent, nil
+        while gid and G.groups[gid] and whole(gid) do top = gid; gid = G.groups[gid].parent end
+        if not top then objs[#objs + 1] = k
+        elseif not taken[top] then taken[top] = true; groups[#groups + 1] = top end
+    end
+    return groups, objs
+end
+-- put these (new) objects into one new group and select them (curve / copies); the whole groups among them stay groups in it
 local function groupActors(pc, actors, label)
     if #actors == 0 then return false, "nothing to group" end
     C.undoGroups(snapshot)
-    local id = "g" .. G.nextG
-    G.nextG = G.nextG + 1
-    G.groups[id] = { name = (label or "Group") .. " " .. (G.nextG - 1), open = false }
-    for _, a in ipairs(actors) do
-        local k = keyOf(a, true)
-        if k then G.objs[k].parent = id end
-    end
+    local keys = {}
+    for _, a in ipairs(actors) do keys[#keys + 1] = keyOf(a, true) end
+    local groups, objs = wholes(keys)
+    local id = newGroup(label or "Group")
+    for _, gid in ipairs(groups) do G.groups[gid].parent = id end
+    for _, k in ipairs(objs) do G.objs[k].parent = id end
     tidy()
     selectOnly(pc, actors, false)
     return true, "grouped into " .. G.groups[id].name
 end
+-- The copies of a whole group are a group of their own, its groups in it (Anium 24.12: "it ungroups a group when I
+-- duplicate it (it should auto create new one)"); a piece copied alone is in none. Names: the group's, with its own
+-- number; a renamed object's as it is. Part of the copy's undo step.
+W.copies.on(function(made)
+    local keys, copyOf = {}, {}
+    for _, p in ipairs(made) do
+        local k = keyOf(p[1], false)
+        if k then keys[#keys + 1] = k; copyOf[k] = p[2] end
+    end
+    local groups = wholes(keys)
+    if #groups == 0 then return end
+    C.undoGroups(snapshot)
+    local function copy(gid, parent)
+        local id = newGroup(groupName(gid):gsub("%s+%d+$", ""), parent)
+        local gs, os_ = kidsOf(gid)
+        for _, k in ipairs(os_) do
+            local o = copyOf[k] and G.objs[keyOf(copyOf[k], true)]
+            if o then o.parent, o.name = id, G.objs[k].name end
+        end
+        for _, sub in ipairs(gs) do copy(sub, id) end
+    end
+    for _, gid in ipairs(groups) do copy(gid) end
+    tidy()
+    log("copies: " .. #groups .. " group(s) of their own")
+end)
 
 -- Ctrl+G: everything selected (whole groups of the selected objects) into one new group
 local function groupSelection(pc)
@@ -325,9 +379,7 @@ local function groupSelection(pc)
     end
     if #items < 2 then return false, "select at least two objects / groups to group them" end
     C.undoGroups(snapshot)
-    local id = "g" .. G.nextG
-    G.nextG = G.nextG + 1
-    G.groups[id] = { name = "Group " .. (G.nextG - 1), open = false }
+    local id = newGroup("Group")
     for _, it in ipairs(items) do
         if it[1] == "g" then G.groups[it[2]].parent = id else G.objs[it[2]].parent = id end
     end

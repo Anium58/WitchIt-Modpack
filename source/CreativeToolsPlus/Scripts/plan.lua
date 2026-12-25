@@ -182,7 +182,7 @@ local function runPlan(pc, plan, what)
     if #plan == 0 then warn(plan.why or "select something first"); return list end
     if not owns() then warn("only the host can make copies"); return list end
     local made, why = 0, nil
-    -- (the n-th copies of the objects are one set: linked among themselves as the originals are)
+    -- (the n-th copies of the objects are one set: linked and grouped among themselves as the originals are)
     local sets, nth = {}, {}
     for _, p in ipairs(plan) do
         local new, err = placeCopy(pc, p[1], p[2], p[3], p[4])
@@ -194,7 +194,7 @@ local function runPlan(pc, plan, what)
             sets[nth[key]] = set; set[#set + 1] = { p[1], new }
         else why = err; if err and err:find("limit") then break end end
     end
-    for _, set in pairs(sets) do W.links.relink(set) end
+    for _, set in pairs(sets) do W.copies.tell(set) end
     if made < #plan then warn(what .. ": " .. made .. " of " .. #plan .. " made" .. (why and (" - " .. why) or ""))
     else status(what .. ": " .. made .. " made") end
     return list
