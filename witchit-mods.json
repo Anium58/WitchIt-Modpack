@@ -147,6 +147,52 @@
     }
    }
   },
+  "main-menu": {
+   "description": "Choose the background and the music of the main menu. Only you see and hear it.",
+   "folders": [
+    "MainMenu"
+   ],
+   "name": "Main menu",
+   "sync": false,
+   "tags": [
+    "client"
+   ],
+   "versions": {
+    "0.1.0": {
+     "folders": [
+      "MainMenu"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3"
+     },
+     "sha256": "7d2627136d0dea00f7109064243d21cde79a8bfc3b221de271af31e0c4664161"
+    }
+   }
+  },
+  "map-sync": {
+   "description": "Players who join you get your custom map whole and with everything in its place. Only the host needs it.",
+   "folders": [
+    "MapSync"
+   ],
+   "name": "Map sync",
+   "sync": false,
+   "tags": [
+    "host",
+    "maps"
+   ],
+   "versions": {
+    "0.1.0": {
+     "folders": [
+      "MapSync"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7"
+     },
+     "sha256": "650ac92ea0f71bc0a51026b43c78364e430660f8e6b6281acddb454ee50955b0"
+    }
+   }
+  },
   "witch-cursor": {
    "description": "The witch's hand as the mouse cursor, which the game asks for but does not ship.",
    "folders": [
