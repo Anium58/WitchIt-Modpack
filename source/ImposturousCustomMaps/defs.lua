@@ -78,7 +78,7 @@ return function(json)
         B_VoteStarterSpawnPoint='Voting/',B_VoteOutSequence='Voting/',B_VoteOutCamera='Voting/',B_SabotageCamera='Sabotage/',
         B_SabotageDoor='Sabotage/SabotageActors/',B_SabotageStorm='Sabotage/SabotageActors/',
         B_SabotageStormCrystal='Sabotage/SabotageActors/',B_SabotageSymbol='Sabotage/SabotageActors/',
-        B_SabotagePortal='Sabotage/SabotageActors/',B_SabotageBomb='Sabotage/SabotageActors/',
+        B_SabotageActor='Sabotage/SabotageActors/',B_SabotagePortal='Sabotage/SabotageActors/',B_SabotageBomb='Sabotage/SabotageActors/',
         B_SabotageBombCauldron='Sabotage/SabotageActors/',B_SpyCamera='SecurityCamera/',B_SpyMonitor='SecurityCamera/',
         B_ImpostorWitchPortal='Portals/',B_CarryStartInteractionActor='Tasks/TaskTargets/'}
     -- (the things of the tasks' play: targets and dummies)

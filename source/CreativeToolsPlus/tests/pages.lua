@@ -1,5 +1,4 @@
 local game=dofile('review-tests/reflection/game.lua')
-local redrawn   -- (the game's colour square drawn anew after a change from the drop)
 -- The Tools window on the Witch It+ UIKit: every page builds, and every control on it can be used,
 -- without an error (an empty selection; the game answers nothing). A page pulled out into a window
 -- of its own is built with the chosen one.
@@ -12,6 +11,7 @@ FText=function(s) return s end;FName=function(s) return s end
 -- The local creative player: nothing selected, the host.
 local empty={GetArrayNum=function() return 0 end}
 local pc={SelectedActors=empty,PlacedActors=empty,ActorsToPlace={},MaxGroupSize=25,ShiftIsDown=false}
+pc.EditUI={IsValid=function() return true end,WorldSettingsTab={UpdateTransformTextFields=function() end}}
 -- (the camera, the screen and the level answer as the game's do: a view straight ahead, nothing hit)
 pc.PlayerCameraManager=game.stub('/Script/Engine.PlayerCameraManager',{GetCameraLocation=function() return {X=0,Y=0,Z=200} end,GetCameraRotation=function() return {Pitch=0,Yaw=0,Roll=0} end,GetFOVAngle=function() return 90 end})
 pc.DeprojectScreenPositionToWorld=function(_,_,_,l,d) l.X,l.Y,l.Z=0,0,200;d.X,d.Y,d.Z=1,0,0;return true end
@@ -195,7 +195,7 @@ R.values=function(a) local t={};for i,v in ipairs(a or {}) do t[i]=v end;return 
 local optionsBuild
 R.options=function(fn) optionsBuild=fn end
 -- UIKit's failure line: an error inside the mod is caught here.
-local placeListeners={}
+local places={}   -- (the colour places announced: their button and window are UIKit's own, tested there)
 local menus={}
 local UI={menu_entry=function(screen,anchor,text,click,room,when,caption) menus[text]={screen=screen,anchor=anchor,click=click,when=when,caption=caption} end,safe=function(tag,_,fn,...) local ok,err=pcall(fn,...);if not ok then errors[#errors+1]=tag..': '..tostring(err) end;return ok,err end,
     error_line=function(msg) errors[#errors+1]=msg end,rgb=function(_,s,v) return v,v*(1-s),v*(1-s) end,
@@ -204,19 +204,23 @@ local UI={menu_entry=function(screen,anchor,text,click,room,when,caption) menus[
     slider=function(_,o) local w=control('slider',o);return w,function() end end,combo=function(_,o) return control('combo',o) end,
     parts={native=function() local w={Slot={}};setmetatable(w.Slot,{__index=function() return function() end end})
         return setmetatable(w,{__index=function() return function() end end}) end,object=function() return made() end},
-    on_colour_change=function() end,colour_changed=function() end,
+    colour_changed=function() end,colour_place=function(p) places[#places+1]=p end,close_colour=function() end,over_colour=function() return false end,
     -- (the mods' layer, as UIKit's U.overlay: a blank host on it - widget, canvas, slot)
     overlay=function() local w=library.Create();return w,w.WidgetTree.RootWidget,made() end,
-    on_colour_place=function(fn) placeListeners[#placeListeners+1]=fn end,colour_place=function(p) for _,fn in ipairs(placeListeners) do fn(p) end end,input=function(p,o) local w=control("input",o);w.parent=p;return w,function() end end}
+    input=function(p,o) local w=control("input",o);w.parent=p;return w,function() end end}
 R.key_label=function(id) return '['..id..']' end
 Core.HOST_WIDGET,Core.PIXEL_FONT='/Game/UserInterface/Information/WB_EarlyVersionWatermark.WB_EarlyVersionWatermark_C','/Game/UserInterface/Fonts/PixelFont.PixelFont'
 Core.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
 Core.CREATIVE_GS='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'
-R.packages={MapKit={module=function() end,on_load=function() end,LAYOUT={file='F',map='M'},MAP={events='E',list='L',file='F',name='N',builtin='B'}},UIKit=UI,WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,Core),MapMarkers={marker=function() end}}
+R.packages={MapKit={module=function() end,on_load=function() end,LAYOUT={file='F',map='M'},MAP={events='E',list='L',file='F',name='N',builtin='B'}},UIKit=UI,MapMarkers={marker=function() end}}
+R.packages.WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,Core)
 -- (the marks the Tools windows give WorldKit to draw in the level: what is drawn is what the focus allows)
 local marked
 local newMarks=R.packages.WorldKit.newMarks
 R.packages.WorldKit.newMarks=function() local m=newMarks();local set=m.set;function m:set(list) marked=list;return set(self,list) end;return m end
+-- (a page's tabs, grid and tick boxes: WindowKit's own, over these controls)
+Kit.icons='icons/'
+dofile('candidate/runtime-source/WindowKit/pages.lua')(R,Core,UI,UI.parts,Kit)
 -- The mod.
 dofile('candidate/runtime-source/Core/tests/lib/effects.lua')(R,Core)
 local main=assert(loadfile('candidate/anium/CreativeToolsPlus/Scripts/main.lua'))
@@ -406,38 +410,17 @@ do
     tools.open();actions={};tools3.refresh();frame()
     pc.SelectedActors=empty
 end
--- Colours: the small button by a colour of World Properties' panel (in the row around the game's
--- colour button) opens the colour panel for that colour, on the game's edit UI canvas right of its
--- outer frame; every control of it works; a world colour on a map without world settings gives them;
--- the drop again closes it.
+-- World Properties' colours are colour places: announced as the game draws their squares; a world colour set on a
+-- map without world settings gives them, and the game draws its square anew.
 do
-    local added
-    local canvas=made('/Script/UMG.CanvasPanel');canvas.GetOuter=function() return made() end
-    canvas.AddChildToCanvas=function(_,w) added=w;local slot=made('/Script/UMG.CanvasPanelSlot');slot.SetPosition=function(_,p) slot.at=p end;w.slot=slot;return slot end
-    local function is(name) return function(_,c) return c==umg['/Script/UMG.'..name] end end
-    canvas.IsA=is('CanvasPanel')
-    local edit=made('/Script/UMG.Border');edit.GetParent=function() return canvas end;edit.Background={DrawAs=1,TintColor={SpecifiedColor={R=1,G=1,B=1,A=1}}};edit.BrushColor={R=1,G=1,B=1,A=1};edit.Padding={};edit.IsA=is('Border')
-    edit.Slot=made('/Script/UMG.CanvasPanelSlot');edit.Slot.GetPosition=function() return {X=10,Y=20} end;edit.Slot.GetAutoSize=function() return true end
-    edit.GetDesiredSize=function() return {X=600,Y=900} end
-    local row=made('/Script/UMG.HorizontalBox');row.IsA=is('HorizontalBox');row.GetParent=function() return edit end;row.GetAddress=function() return 77 end
-    local fog=made('/Script/UMG.Widget');fog.GetParent=function() return row end
-    for _,w in ipairs({edit,row,fog,canvas}) do w.IsVisible=function() return true end end
-    for w,name in pairs({[edit]='OuterBorder',[row]='Row',[fog]='Fog',[canvas]='Canvas'}) do w.GetFName=function() return {ToString=function() return name end} end end
-    -- (their members are all set now: checked again)
-    game.stub('/Script/UMG.CanvasPanel',canvas);game.stub('/Script/UMG.Border',edit);game.stub('/Script/UMG.CanvasPanelSlot',edit.Slot)
-    game.stub('/Script/UMG.HorizontalBox',row);game.stub('/Script/UMG.Widget',fog)
-    actions={}
-    posts['/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C:UpdateShowcaseColorButton'](game.stub('/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C',{ShowcaseFogColorButton=fog,UpdateShowcaseColorButton=function() redrawn=(redrawn or 0)+1 end}))
-    local drop;for _,w in ipairs(actions) do if w.kind=='icon' and w.o.tooltip=='Any colour' then drop=w end end
-    assert(drop,'a drop button by the colour')
-    pc.SelectedActors=empty;actions={};drop.o.on_click();frame()
-    assert(added and added.slot.at and added.slot.at.X==618 and added.slot.at.Y==20,'the panel opens right of the edit panel, at its top')
-    local list={};for k,w in ipairs(actions) do list[k]=w end
-    for _,w in ipairs(list) do if w.o.on_click then w.o.on_click() end;if w.o.on_change then change(w) end end
-    frame();assert(#errors==0,'Colours: '..tostring(errors[1]))
-    assert(redrawn and redrawn>0,'a colour changed from the drop has the game draw its square anew')
-    local removed;added.RemoveFromParent=function() removed=true end
-    drop.o.on_click();assert(removed,'its drop again closes it')
+    local redrawn=0
+    local fog=made('/Script/UMG.Widget')
+    posts['/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C:UpdateShowcaseColorButton'](game.stub('/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldProperties.WB_WorldProperties_C',{ShowcaseFogColorButton=fog,UpdateShowcaseColorButton=function() redrawn=redrawn+1 end}))
+    local place=places[#places]
+    assert(place and place.widget==fog and place.title=='Fog colour' and place.strength.max==2,'the fog colour is a colour place')
+    local c=place.get();assert(c.R==1 and c.G==1 and c.B==1 and #worlds==0,'no world settings yet: white, and looking places nothing')
+    place.set({R=.5,G=0,B=1});place.set({R=.5,G=0,B=1});frame()
+    assert(redrawn==2 and #errors==0,'the game draws its square anew: '..tostring(errors[1]))
 end
 -- A click whose result is shown in place (undo: its tooltip) builds nothing again.
 do
@@ -454,7 +437,7 @@ end
 assert(#worlds==1,'the first world colour gives the map its world settings, once')
 local rows={}
 local U={checkbox=function(_,o) rows[#rows+1]=o;return {} end,slider=function(_,o) rows[#rows+1]=o;return {} end}
-assert(#optionsBuild({},U)==11,'the options are in Settings > Mods (the colour picker\'s two with them; no "3D markers": marks are the one dot drawing)')
+assert(#optionsBuild({},U)==9,'the options are in Settings > Mods (no "3D markers": marks are the one dot drawing)')
 for _,o in ipairs(rows) do if o.on_change then o.on_change(true) else o.on_commit(4) end end
 assert(#errors==0,tostring(errors[1]))
 -- The Explorer: it opens and every control of it works (the library folded open too).

@@ -63,7 +63,7 @@ local noopScope={pre=function() end,post=function() end,on=function() end}
 local C={scoped=function() return noopScope end,session=function() return {mode='none',role='offline'} end,
     owns=function() return true end,on_session=function() end,on_playtest=function() end,state=function() end,
     starts=function() return {} end,modes={register=function() end},mods={vanilla=function() return false end},
-    net={publish=function() end,watch=function() end}}
+    net={publish=function() end,watch=function() end,on_event=function() end,event=function() end}}
 StaticFindObject=function() return {} end
 NotifyOnNewObject=function() end
 FText=function(s) return s end

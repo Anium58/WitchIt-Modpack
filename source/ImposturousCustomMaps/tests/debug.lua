@@ -83,6 +83,9 @@ R.packages.UIKit={label=function() local w=made('/Script/UMG.UserWidget');return
 C.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
 C.CREATIVE_GS='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'
 R.packages.WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,C)
+-- (an event is heard by every machine, the host's own included)
+local heard,sent={},{}
+C.net={on_event=function(topic,fn) heard[topic]=fn end,event=function(topic,v) sent[#sent+1]=topic;heard[topic](v) end}
 dofile('candidate/anium/ImposturousCustomMaps/debug.lua')(R,C,P,Kit)
 -- The test panel: its key opens it in an Imposturous match; every control works.
 session.mode=D.ID;session.pc=player
@@ -114,4 +117,13 @@ R.find_all=function(path) if path:find('B_SabotageStorm.',1,true) then return {s
 for _,w in ipairs(list) do if w.kind=='button' and w.o.label=='Fog storm' then w.o.on_click() end end
 frame()
 assert(said:find('started',1,true) and said:find('only hunters',1,true),'started, and who sees the fog: '..said)
+-- A sabotage is started on every machine (Anium 26.12: "doors are invisible for clients": the host's button closed its
+-- own doors alone), and opened again so.
+local door={cooldown=9};function door:Sabotage() self.closed=true end;function door:Stop() self.closed=false end
+R.find_all=function(path) if path:find('B_SabotageDoor.',1,true) then return {door} end return {} end
+local function press(label) for _,w in ipairs(list) do if w.kind=='button' and w.o.label==label then w.o.on_click() end end end
+sent={};press('Doors')
+assert(sent[1]=='imp.sabotage' and door.closed and door.Cooldown==0,'the button tells every machine')
+door.closed=nil;heard['imp.sabotage']('B_SabotageDoor');assert(door.closed,'a guest that hears it closes its own')
+sent={};press('Stop all');assert(sent[1]=='imp.open_doors' and door.closed==false,'and opens them')
 print('Imposturous windows passed')

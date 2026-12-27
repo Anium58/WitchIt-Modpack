@@ -84,27 +84,29 @@ end
 -- (B_SabotageStorm's tick: not for the witch, only while B_ImpostorGameState.IsTickingCooldowns).
 local refresh
 local SEEN={B_SabotageStorm=" - only hunters see the fog, and only while the round runs"}
+-- A sabotage is every machine's own act, as when the game starts it (SabotageMulti): started at the host alone, a closed
+-- door stood there unseen by the guests (Anium 26.12: "doors are invisible for clients"; two players, 27.12).
+local function all(class) return R.find_all(P.D.class(class)) end
+C.net.on_event('imp.sabotage',function(class) for _,a in ipairs(all(class)) do a.Cooldown=0.0;a:Sabotage() end end)
+C.net.on_event('imp.open_doors',function() for _,door in ipairs(all('B_SabotageDoor')) do door:Stop() end end)
 local function trigger(class,label)
-    local n=0
-    for _,a in ipairs(R.find_all(IMP.."Sabotage/SabotageActors/"..class.."."..class.."_C")) do
-        if a:HasAuthority() then a.Cooldown=0.0;a:Sabotage();n=n+1 end
-    end
-    T.said=n==0 and label..": none on this map" or label..": started"..(SEEN[class] or "")
+    local any=#all(class)>0
+    if any then C.net.event('imp.sabotage',class) end
+    T.said=any and label..": started"..(SEEN[class] or "") or label..": none on this map"
     log(T.said)
     refresh()
 end
 local function stopAll()
-    for _,a in ipairs(R.find_all(IMP.."Sabotage/SabotageActors/B_SabotageActor.B_SabotageActor_C")) do if a:HasAuthority() then a:Stop() end end
+    C.net.event('imp.open_doors',true)
+    for _,crystal in ipairs(all('B_SabotageStormCrystal')) do C.replicate(crystal,'IsActive',false,10) end   -- (the storm ends with its last one)
     -- (the portal stops one rune panel at a time: StopPortal(Index) takes it out of ActiveIndices, the last one ends it -
     -- 09.12 your report: called without one, "Stop all" failed)
-    for _,p in ipairs(R.find_all(P.D.class("B_SabotagePortal"))) do
-        if p:HasAuthority() then
-            local active={}
-            p.ActiveIndices:ForEach(function(_,v) table.insert(active,v:get()) end)
-            for _,i in ipairs(active) do p:StopPortal(i) end
-        end
+    for _,p in ipairs(all('B_SabotagePortal')) do
+        local active={}
+        p.ActiveIndices:ForEach(function(_,v) table.insert(active,v:get()) end)
+        for _,i in ipairs(active) do p:StopPortal(i) end
     end
-    for _,b in ipairs(R.find_all(P.D.class("B_SabotageBomb"))) do b:StopBomb() end
+    for _,b in ipairs(all('B_SabotageBomb')) do b:StopBomb() end
 end
 local function logState()
     local gi=C.session().gi

@@ -61,6 +61,17 @@ do
     store(nil,nil,out({{Id=5},{Id=6}}),out({}),out({}),out({r1,r2}),out({}))
     assert(r1.SwitchTargets[1]==5 and r1.SwitchTargets[2]==r2.Id and r1.SwitchTargets[3]==6,'a switch target keeps its place between the others')
 end
+-- Two levers and two plates in one point (copies not moved apart, TODO 404): each keeps its own number and links.
+do
+    local l1,l2,p1,p2=actor(500),actor(500),actor(500),actor(500)
+    for i,a in ipairs({l1,l2,p1,p2}) do a.GetAddress=function() return 5000+i end end
+    l1.TargetList=array({p1});l2.TargetList=array({p2});actors={l1,l2,p1,p2}
+    local r={}
+    for i=1,4 do r[i]={Id=0,Location={X=500,Y=0,Z=0},SwitchTargets=array({})} end
+    store(nil,nil,out({}),out({}),out({}),out(r),out({}))
+    local function targets(i) return table.concat(R.values(r[i].SwitchTargets),' ') end
+    assert(targets(1)==tostring(r[3].Id) and targets(2)==tostring(r[4].Id) and targets(3)=='' and targets(4)=='','switches in one point keep each its own links: '..targets(1)..' / '..targets(2)..' / '..targets(3)..' / '..targets(4))
+end
 -- Copies (Anium 20.12: "when duplicating chain of levers / anything connected, it duplicates, but its all
 -- disconnected"): linked among themselves as the originals, in their order, with the editor's own call - nothing else
 -- of the level changed, so a player needs no mod.

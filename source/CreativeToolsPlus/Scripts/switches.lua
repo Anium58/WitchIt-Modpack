@@ -11,7 +11,6 @@
 -- forgets them with the object.
 return function(R,C,WK,copies)
     local SWITCH = "/Game/Blueprints/StaticProps/Placeable/Utility/BP_Switch.BP_Switch_C"
-    local function near(a, b) return math.abs(a.X - b.X) < .5 and math.abs(a.Y - b.Y) < .5 and math.abs(a.Z - b.Z) < .5 end
     R.post("/Game/Blueprints/Match/BFL_MapLayoutLoading.BFL_MapLayoutLoading_C:StoreMapLayout",
         function(_, _, props, statics, lights, switches, properties)
             local s = C.session()
@@ -20,18 +19,16 @@ return function(R,C,WK,copies)
             for _, list in ipairs({props, statics, lights, properties}) do
                 list:get():ForEach(function(_, entry) top = math.max(top, entry:get().Id) end)
             end
+            -- (the game has just made one record for each switch, in the order it finds them in the level: the same find
+            -- here, so two switches in one place keep each its own links - looked for by the place, both were the first
+            -- one, TODO 404)
             local live, saved, idOf = R.find_all(SWITCH), {}, {}
-            switches:get():ForEach(function(_, entry)
-                local record = entry:get()
+            switches:get():ForEach(function(i, entry)
+                local record, actor = entry:get(), live[i]
                 top = top + 1
                 record.Id = top
-                for _, actor in ipairs(live) do
-                    if near(actor:K2_GetActorLocation(), record.Location) then
-                        idOf[actor:GetAddress()] = top
-                        saved[#saved + 1] = {record = record, actor = actor}
-                        break
-                    end
-                end
+                idOf[actor:GetAddress()] = top
+                saved[i] = {record = record, actor = actor}
             end)
             -- A switch's targets in the order of its live list (user 19.12, TODO 394: a press goes through them in that
             -- order, and the loader keeps the file's order): the game's ids are its other targets in that order

@@ -6,7 +6,7 @@
     [Z] undo   [F] go to the selection
     (keys: the game's Settings > Input > Edit Key Bindings (the Witch It+ part at the end of the list); window size: mouse wheel while the title is held)
 
-  Pages: Brush (with Replace), Copies (Repeat, Curve: Shape / Interpolate, Mirror), Arrange, Measure, Colours (pages.lua: Curve).
+  Pages: Brush (with Replace), Copies (Repeat, Curve: Shape / Interpolate, Mirror), Arrange, Measure (pages.lua: Curve).
   The game's prop palette: every prop placeable (locked ones dimmed), themes beside the search (palette.lua).
   Every number can be typed in (click it, type, Enter) or dragged; there are no limits except where the game
   itself has one (object size - can be switched off on the Options page).
@@ -61,12 +61,20 @@ local DEF = {
     curveCount = 10, curveSpace = 0, curveLift = 0, curveTurn = "line", curveShape = "Through points", copiesGroup = false,
 }
 local SET = R.settings("CreativeToolsPlus", DEF)
--- The colour picker of the colour panel (picker.lua), its settings in this mod's.
 -- A playtest comes back to the map it left (playtest.lua; user 11-20: in Creative Tools).
 dofile(scripts .. "playtest.lua")(R, Core)
 -- A new map starts with the layout chosen on the host screen (layouts.lua; user 11-30: Empty or one of the game's).
 dofile(scripts .. "layouts.lua")(R, Core, R.packages.WorldKit, dofile(scripts .. "structures.lua"))
-local PK = dofile(scripts .. "picker.lua")(R, Core, R.packages.UIKit, R.packages.UIKit.parts, SET)
+-- The night Grunewald of Fill a Pot among the levels a new map is made on (basemaps.lua; user 12-26).
+dofile(scripts .. "basemaps.lua")(R, Core, R.packages.MapKit)
+-- (the colour window is UIKit's since 26.12: what the player had set for it here goes there once)
+do
+    local kit, moved = R.settings("UIKit", {}), false
+    for _, k in ipairs({ "colour_shape", "recent_count", "recent_colours" }) do
+        if SET[k] ~= nil then kit[k], SET[k], moved = SET[k], nil, true end
+    end
+    if moved then R.save_settings("UIKit"); R.save_settings("CreativeToolsPlus") end
+end
 -- The game's prop palette: every prop placeable, locked ones dimmed; themes beside the search (palette.lua).
 local pictureOf = dofile(scripts .. "pictures.lua")(R, (scripts:gsub("Scripts[\\/]$", "") .. "pictures/"))
 dofile(scripts .. "palette.lua")(R, Kit, function(msg) R.log("CreativeTools", "%s", tostring(msg)) end,
@@ -143,11 +151,11 @@ MapKit.module("anium.groups", { optional = true, save = function()
 end })
 MapKit.on_load(function(records, _, info)
     local r = records["anium.groups"]
-    GR.load(r and R.json.decode(r.data), info.layout_id)
+    GR.load(r and R.json.decode(r.data), info.name)
 end)
 
 -- ---------------------------------------------------------------- state
-local TOOLS = { "Brush", "Copies", "Mirror", "Curve", "Move & Turn", "Snap", "Align", "Colours", "Options" }
+local TOOLS = { "Brush", "Copies", "Mirror", "Curve", "Move & Turn", "Snap", "Align", "Options" }
 local S = {
     lock = false,
     brush = { models = {}, on = false, stroke = {}, last = nil },
@@ -276,8 +284,6 @@ local function builder(t, body, notes, form, ctx)
     function P.heading(s, opts) cur = Kit.section(body, { label = s, folded = form and opts and opts.folded }) end
     function P.text(s, tip) return (Kit.text(cur, { text = s, tooltip = tip, wrap = false })) end
     function P.note(s) if notes then notes[#notes + 1] = s else Kit.text(cur, { text = s, note = true }) end end
-    -- A colour picker (WindowKit's, in the player's preferred shape): fn(h, s, v) as it is dragged.
-    function P.colour(h, s, v, fn) return PK.colour(cur, { h = h, s = s, v = v, on_change = within(t, fn) }) end
     -- (a second action: its own look - the page's main action alone is the game's purple button, P.primary)
     function P.button(label, fn) return Kit.action(cur, { label = label, on_click = fn and within(t, fn) }) end
     -- (Tools 5 builds its own controls: where they go now, and a function acting as the page's)
@@ -429,8 +435,10 @@ local WORLD = {
 local PL = dofile(scripts .. "plan.lua"){ R = R, Kit = Kit, scripts = scripts, W = W, WK = WK, log = log, valid = valid, addrOf = addrOf, rnd = rnd, nameOf = nameOf, num = num, get = get, set = set, v3 = v3, vcopy = vcopy, vadd = vadd, vsub = vsub, vmul = vmul, vmul3 = vmul3, vcross = vcross, vlen = vlen, vnorm = vnorm, mFromRot = mFromRot, mToRot = mToRot, mApply = mApply, mMul = mMul, mT = mT, mBetween = mBetween, mirrorRot = mirrorRot, creativePC = creativePC, owns = owns, cls = cls, selection = selection, getLoc = getLoc, getRot = getRot, getScale = getScale, bounds = bounds, groupBox = groupBox, limitScale = limitScale, anchorFrac = anchorFrac, anchorLocal = anchorLocal, toWorld = toWorld, moveMany = moveMany, moveActor = moveActor, fullName = fullName, resolve = resolve, placeCopy = placeCopy, undoBegin = undoBegin, undoEnd = undoEnd, GR = GR, S = S, status = status, warn = warn, K = K, act = act, rebuild = rebuild, dirty = function() stale = true end }
 PG, GZ, ALIGN = PL.PG, PL.GZ, PL.ALIGN
 -- Every object sized with the game's scale tools (scaling.lua), the hitbox view (hitboxes.lua: its lines are WorldKit
--- marks, in the level as the tools' are), a playtest's physics pause and props kept into the map (playtools.lua).
+-- marks, in the level as the tools' are), a playtest's physics pause and props kept into the map (playtools.lua), bells
+-- the guests see (bells.lua).
 dofile(scripts .. "scaling.lua")(R, GR.together)
+dofile(scripts .. "bells.lua")(R)
 dofile(scripts .. "hitboxes.lua"){ R = R, WK = WK, W = W, log = log }
 dofile(scripts .. "playtools.lua"){ R = R, Core = Core, WK = WK, W = W, log = log }
 -- ---------------------------------------------------------------- the pages
@@ -447,52 +455,6 @@ local function buildPage(t, P, pc, sel, lights)
     local p = PAGES[t]
     if p and p.build then p.build(P, pc, sel, lights, B) end
 end
-on("Colours").build = function(P)
-    local place = S.colourPlace
-    S.colourSync = nil
-    if not place then return end
-    local c = place.get()
-    if not c then return end
-    local st = place.strength
-    -- a colour of the game -> the picker's hue, saturation and brightness (with a strength: its shade, its size apart)
-    local function read(col)
-        local mx = st and math.max(col.R, col.G, col.B, 1e-6) or 1
-        local h, s, v = PK.hsv(math.max(col.R, 0) / mx, math.max(col.G, 0) / mx, math.max(col.B, 0) / mx)
-        if st then v = math.max(0, math.min(st.max, vlen(v3(col.R, col.G, col.B)))) / st.max end
-        return h, s, v
-    end
-    local h, s, v = read(c)
-    local field, setPicker
-    local hh, ss, vv = h, s, v
-    local last = { R = c.R, G = c.G, B = c.B }   -- (the colour as the picker last saw or set it)
-    local function apply()
-        local r, g, b = PK.rgb(hh % 360, math.max(0, math.min(1, ss)), st and 1 or vv)
-        if st then
-            local k = math.max(0, field:GetValue() / st.scale)
-            local n = math.max(math.sqrt(r * r + g * g + b * b), 1e-6)
-            r, g, b = r / n * k, g / n * k, b / n * k
-        end
-        last = { R = r, G = g, B = b }
-        act("colour", function() place.set({ R = r, G = g, B = b }) end)
-    end
-    local function shown(nv) return tonumber(string.format(st.fmt, nv * st.max * st.scale)) end
-    _, setPicker = P.colour(h, s, v, function(nh, ns, nv)
-        hh, ss, vv = nh, ns, nv
-        if field then field:SetValue(shown(nv)) end
-        apply()
-    end)
-    if st then field = P.cells({ { st.label, shown(v), function() apply() end } }, st.fmt, st.step)[1] end
-    -- The colour changed in the game (its own swatches, user 11-20: the picker did not follow): shown.
-    S.colourSync = function()
-        local now = place.get()
-        if not now or math.abs(now.R - last.R) + math.abs(now.G - last.G) + math.abs(now.B - last.B) < 1e-4 then return end
-        last = { R = now.R, G = now.G, B = now.B }
-        hh, ss, vv = read(now)
-        if setPicker then setPicker(hh, ss, vv) end
-        if field then field:SetValue(shown(vv)) end
-    end
-end
-
 -- The window: the chosen page at its top, then each page as a section (a page pulled out works on
 -- in its own window).
 
@@ -749,126 +711,9 @@ window = Kit.window{ id = "WitchItUI tools", icon = "Tools", tint = { R = 0.04, 
         rebuild()
     end }
 
--- Colours where colours are edited (TODO 48, 50; user 11-20): every colour place announced (UIKit's
--- U.colour_place: this mod's own below - the light tab's colour and World Properties' four - and other
--- mods', a map marker's) gets a small drop button by it, which opens this window for that one colour,
--- named for it, beside the panel it stands in and in that panel's look.
-do   -- (the colour panel: its own locals)
-local HBOX, BORDER = StaticFindObject("/Script/UMG.HorizontalBox"), StaticFindObject("/Script/UMG.Border")
-local VBOX, USERWIDGET = StaticFindObject("/Script/UMG.VerticalBox"), StaticFindObject("/Script/UMG.UserWidget")
--- (up through the widgets a widget is made of, to the screen)
-local function up(w)
-    local p = R.valid(w:GetParent())
-    if p then return p end
-    local tree = R.valid(w:GetOuter())
-    local owner = tree and R.valid(tree:GetOuter())
-    if owner and owner:IsA(USERWIDGET) then return owner end
-end
--- Shown: it and every widget around it visible.
-local function visible(w)
-    for _ = 1, 80 do
-        if not w then return true end
-        if not w:IsVisible() then return false end
-        w = up(w)
-    end
-    return true
-end
--- The game's edit panel a colour stands in: what lies on the edit UI's canvas around it (the first
--- canvas up from the colour; live 11-20: UiSwitcher on CanvasPanel_31, its frame EditBorder - by a name
--- "OuterBorder" nothing was found) and the frame nearest that, whose look the colour panel takes.
-local CANVAS = StaticFindObject("/Script/UMG.CanvasPanel")
-local function frameOf(w)
-    local p, prev, look = w, nil, nil
-    while p do
-        if p:IsA(CANVAS) then return prev, look end
-        -- (only a border that draws: live 11-20 EditBorder and OuterBorder draw nothing, Border_0 draws the
-        -- game's frame picture T_UIFrame)
-        if p:IsA(BORDER) and p.Background.DrawAs ~= 0 then look = p end
-        prev, p = p, up(p)
-    end
-end
--- The colour panel (user 11-20: as the game's own window, an extension of its panel to the right, not a
--- window of ours): a frame of the same look as the edit panel's, on the same canvas, right of it at its
--- top, so it shows, hides and goes with the game's edit UI. One at a time.
-local colour = { frame = nil, place = nil }
-local function colourShown() return colour.frame ~= nil and valid(colour.frame) end
-local function closeColour()
-    if colourShown() then colour.frame:RemoveFromParent() end
-    colour.frame, colour.place, S.colourPlace = nil, nil, nil
-end
--- Its colour no longer shown (the game's panel folded, its mode or tab switched, the panel built anew) closes
--- it: checked when the game changes its edit UI (the next frame, laid out), never each frame (user 11-20).
-local function followPanel()
-    if not colourShown() then return end
-    local place = colour.place
-    if not (place and valid(place.widget) and visible(place.widget)) then closeColour() end
-end
-for _, fn in ipairs({ "Minimize", "Maximize", "UpdateByPlayMode", "UpdateNonCollapsedUI" }) do
-    R.post("/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/WB_PlaceAndEditUI.WB_PlaceAndEditUI_C:" .. fn,
-        function() R.next_frame(followPanel) end)
-end
--- Its colour changed in the game (the mod whose colour it is tells: U.colour_changed): shown at once.
-R.packages.UIKit.on_colour_change(function(widget)
-    -- (by address: each time the engine hands a new object for the same widget)
-    if colourShown() and colour.place and valid(colour.place.widget) and valid(widget)
-        and colour.place.widget:GetAddress() == widget:GetAddress() and S.colourSync then S.colourSync() end
-end)
-local function openColour(place)
-    local edit, look = frameOf(place.widget)
-    local canvas = edit and look and R.valid(edit:GetParent())
-    if not canvas then
-        -- (not found: what the colour stands in, to the log; live 11-20 the drop opened nothing)
-        local names, p = {}, place.widget
-        while p and #names < 40 do names[#names + 1] = p:GetFName():ToString() .. ":" .. p:GetClass():GetFName():ToString(); p = up(p) end
-        log("colour panel: no edit frame around " .. table.concat(names, " < "))
-        return
-    end
-    local tree = canvas:GetOuter()
-    local frame = StaticConstructObject(BORDER, tree)
-    frame:SetBrush(look.Background); frame:SetBrushColor(look.BrushColor)
-    local slot = canvas:AddChildToCanvas(frame)
-    local es = edit.Slot
-    slot:SetAnchors(es:GetAnchors()); slot:SetAlignment(es:GetAlignment()); slot:SetAutoSize(true)
-    edit:ForceLayoutPrepass()
-    local at = es:GetPosition()
-    local width = es:GetAutoSize() and edit:GetDesiredSize().X or es:GetSize().X
-    slot:SetPosition({ X = at.X + width + 8, Y = at.Y })
-    -- (room around the content as in the game's panels - the frame's own padding held it tight - and one
-    -- width, the picker's, user 11-20)
-    frame:SetPadding({ Left = 24, Top = 16, Right = 24, Bottom = 24 })
-    local width = StaticConstructObject(StaticFindObject("/Script/UMG.SizeBox"), tree)
-    width:SetWidthOverride(PK.WIDTH)
-    frame:SetContent(width)
-    local box = StaticConstructObject(VBOX, tree)
-    width:SetContent(box)
-    colour.frame, colour.place, S.colourPlace = frame, place, place
-    R.packages.UIKit.text(box, { text = place.title, heading = true, wrap = false })
-    pageNow = "Colours"
-    buildPage("Colours", builder("Colours", box, {}, true))
-    width:SetWidthOverride(PK.WIDTH)   -- (the picker's widest row, measured as it was built)
-    pageNow = nil
-end
--- (a press on it is its own, never a click in the level)
-WK.blockWorld(function() return colourShown() and R.packages.UIKit.under(colour.frame, true) end)
-local colourButtons = {}   -- a colour's row (address) -> our button in it
--- (the game's colour square sits in a SizeBox, which holds one child: the button goes into the row
--- around it, live 11-20: put into the SizeBox it never showed)
-R.packages.UIKit.on_colour_place(function(place)
-    local box = place.widget:GetParent()
-    while box and valid(box) and not box:IsA(HBOX) do box = box:GetParent() end
-    if not (box and valid(box)) then return end
-    local had = colourButtons[box:GetAddress()]
-    if had and valid(had) then return end   -- (once per row)
-    colourButtons[box:GetAddress()] = Kit.icon(box, { image = icon("colours"), size = 22, tooltip = "Any colour",
-        on_click = function()
-            -- (its own drop again: it closes; another colour: it opens for that one)
-            local again = colourShown() and colour.place == place
-            closeColour()
-            if not again then openColour(place) end
-        end })
-end)
--- The panel is about the selection's colour: another selection closes it.
-WK.on_selection(closeColour)
+-- The colours of the light tab and of World Properties are colour places (UIKit's: its small button by each opens
+-- the colour window for any colour; TODO 48, 50; user 11-20).
+do
 local function lightsNow()
     local out = {}
     for _, a in ipairs(sel_now()) do if isA(a, LIGHT_PATH) then out[#out + 1] = a end end
@@ -881,7 +726,7 @@ R.post(EDITUI .. "WB_LightColorTab.WB_LightColorTab_C:UpdateShowcaseColorButton"
     if not b or tab:GetFName():ToString() ~= "WB_LightColorTab" then return end
     R.packages.UIKit.colour_changed(b)   -- (the game shows the light's colour anew)
     R.packages.UIKit.colour_place({ widget = b, title = "Light colour",
-        strength = { max = 5, label = "Brightness (0-5)", scale = 1, fmt = "%.2f", step = 0.25 },
+        strength = { max = 5, label = "Strength", scale = 1, fmt = "%.2f", step = 0.25 },
         get = function() local l = lightsNow()[1]; if l then local c = l.Color; return { R = c.X, G = c.Y, B = c.Z } end end,
         set = function(c)
             local pc = creativePC()
@@ -897,7 +742,7 @@ R.post(EDITUI .. "WB_WorldProperties.WB_WorldProperties_C:UpdateShowcaseColorBut
         local b = R.valid(w[name])
         if b then R.packages.UIKit.colour_changed(b) end
         if b then R.packages.UIKit.colour_place({ widget = b, title = row.name,
-            strength = { max = 2, label = "Strength (%)", scale = 100, fmt = "%.0f", step = 5 },
+            strength = { max = 2, label = "Strength %", scale = 100, fmt = "%.0f", step = 5 },
             get = function() local wp = PL.worldProps(creativePC()); if wp then local c = wp[row.prop]; return { R = c.X, G = c.Y, B = c.Z } end return { R = 1, G = 1, B = 1 } end,
             set = function(c)
                 local pc = creativePC(); pc[row.fn](pc, v3(c.R, c.G, c.B), PL.worldProps(pc, true))
@@ -928,7 +773,6 @@ R.options(function(rows, U)
         (U.checkbox(rows, { label = "Hide key hints", tooltip = "The game's key hints at the bottom right of Creative are hidden.",
             value = get("hideKeyHints"), on_change = function(on) set("hideKeyHints", on); S.keyHints() end })),
     }
-    for _, row in ipairs(PK.options(rows)) do list[#list + 1] = row end
     return list
 end)
 
@@ -1604,17 +1448,6 @@ WK.undo.on_change(function() if shown() then refresh() end end)   -- (the undo b
 WK.on_changed(function(_, added)
     touch()
     if added and #S.brush.stroke == 0 then GR.objectsChanged(); if shown() then refresh() end end
-end)
--- The game's Transform panel shows a prop's size divided by its default size but takes what is
--- typed as the size itself (a cutlass of default 1.2 typed 2 shows 1.67): it shows the size itself,
--- as it takes it and as these tools show it.
-R.post("/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldSettingsTab.WB_WorldSettingsTab_C:UpdateScaleTextFields", function(tab)
-    local a = tab.TargetActor
-    if not valid(a) then return end
-    local s = a:GetActorScale3D()
-    for axis, field in pairs({ X = tab.ScaleX, Y = tab.ScaleY, Z = tab.ScaleZ }) do
-        if valid(field) then field:SetText(FText(string.format("%.2f", s[axis]))) end
-    end
 end)
 
 W.bindKeys({

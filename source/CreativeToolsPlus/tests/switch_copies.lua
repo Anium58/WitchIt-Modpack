@@ -172,11 +172,15 @@ print('PASS groups: a copied group is a new group, nested ones too; pieces are n
 WK.selection = function() return {first} end
 -- (with a prop: a prop has no material list, and one in the group failed the whole export - live VM2 24.12)
 local crate = put('Crate', 300)
+GR.load(nil, 'My map v1.2')   -- (a map of that name)
 assert(GR.groupActors(pc, {first, second, door, crate}, 'Chain'))
 GR.toggleExplorer(); flush()
 local before = {}
 for p in pairs(live) do before[p] = true end
 buttons['Export group'].on_click()
+local saved
+for p, text in pairs(files) do if not p:find('index', 1, true) then saved = p; assert(text:find('["map"] = "My map v1.2"', 1, true), 'the file says the map by its name: ' .. text) end end
+assert(saved and saved:find('Chain 1 %- My map v1_2%.txt$'), 'named by the group and the map: ' .. tostring(saved))
 GR.toggleExplorer(); GR.toggleExplorer(); flush()   -- (built again: the saved group is listed, picked)
 buttons.Place.on_click()
 local made = {}

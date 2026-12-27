@@ -1,93 +1,11 @@
---[[
-  CreativeTools - Tools 5's controls, drawn as prototype2.html has them (user 11-20: Tools 5 made of
-  Tools 4's forms looked nothing like the prototype):
-    tabs     a strip of the game's buttons, each as wide as its caption, the open one lit
-    grid     fields two to a row: the label, then the field (the number on its right, its unit inside)
-    check    a tick box and its caption (a switch)
-    options  a page's switches: tick boxes in a line, always in sight
-    cube     the object's box seen turned: drag to turn it, click a dot to pick that point,
-             Shift+click on a face: that very point of the face
-]]
+-- Creative Tools: the contact point on a cube (user 11-20, prototype2.html): the object's box seen turned: drag to
+-- turn it, click a dot to pick that point, Shift+click on a face: that very point of the face.
+-- cube(parent, get, set, name): get() -> {x,y,z} the point now (-1..1 each); set(p) picks it; name(p) its name.
 return function(R, Kit, icon)
 local UI = R.packages.UIKit
 local I = UI.parts
-local T = {}
 local LAYOUT = "/Script/UMG.Default__WidgetLayoutLibrary"
-local DIM = { SpecifiedColor = { R = 0.7, G = 0.65, B = 0.84, A = 1 }, ColorUseRule = 0 }   -- (labels: dimmer than values)
 
--- (tabs as tabs, not buttons: plain names, the open one bright and underlined - user 11-20, every tab, switch
--- and action was the same purple button)
--- (page: a tab can be pulled out into a window of its own - page.pull(name, mouse); page.out(name) is that
--- window while it is out: the tab is faint and a click brings the window up; user 11-20)
-function T.tabs(parent, list, now, pick, page)
-    -- (a row that wraps: a tab never cut at the window's edge - live VM2 11-20, Brush's Replace was out of sight)
-    local row = I.native(parent, "WrapBox")
-    for _, name in ipairs(list) do
-        local out = page and page.out(name)
-        local function click() if out then out.raise() elseif name ~= now then pick(name) end end
-        local b = Kit.tab(row, { label = name, active = name == now, apart = out ~= nil, on_click = click,
-            on_pull = page and function(mouse) if out then out.raise() else page.pull(name, mouse) end end })
-        b.Slot:SetPadding({ Left = 0, Top = 0, Right = 4, Bottom = 10 })   -- (folder tabs side by side, as prototype2)
-    end
-    return row
-end
-
--- cells: { {label, value, on_change(v), unit=, step=, digits=, min=, max=}, ... } two to a row.
--- As the prototype: a grid - each label column as wide as its longest label, the labels dim and
--- against their fields, each field filling its column, the number on the right with its unit inside
--- the field (user 11-20: fixed 120 px labels left the fields too narrow, numbers and labels cut).
-function T.grid(parent, cells)
-    local grid = I.native(parent, "GridPanel")
-    grid:SetColumnFill(1, 1); grid:SetColumnFill(3, 1)
-    local fields = {}
-    for j, c in ipairs(cells) do
-        local row, col = (j - 1) // 2, ((j - 1) % 2) * 2
-        local text = Kit.text(grid, { text = c[1], wrap = false })
-        text.Slot:SetRow(row); text.Slot:SetColumn(col)
-        text:SetColorAndOpacity(DIM)
-        text.Slot:SetVerticalAlignment(2); text.Slot:SetHorizontalAlignment(3)
-        text.Slot:SetPadding({ Left = col == 0 and 0 or 14, Top = 4, Right = 10, Bottom = 4 })
-        local cell = I.native(grid, "SizeBox")
-        cell.Slot:SetRow(row); cell.Slot:SetColumn(col + 1)
-        cell.Slot:SetHorizontalAlignment(0); cell.Slot:SetPadding({ Left = 0, Top = 4, Right = 0, Bottom = 4 })
-        fields[j] = Kit.number(cell, { value = c[2], step = c.step or 1, min = c.min, max = c.max, digits = c.digits or 0,
-            on_change = c[3], plain = true, unit = c.unit })
-    end
-    return fields
-end
-
--- value() reads the switch's setting (the one truth: the box shows it, it keeps no copy); change(on)
--- sets it. Returns the row and paint() to show the setting again.
-function T.check(parent, label, value, change)
-    -- (the tick box alone, not in a button's frame - user 11-20: a square in a square button; the box and its
-    -- name are one thing to click)
-    local button = Kit.bare(parent)
-    local row = I.native(button, "HorizontalBox")
-    local size = I.native(row, "SizeBox")
-    size:SetWidthOverride(24); size:SetHeightOverride(24); size.Slot:SetVerticalAlignment(2)
-    local image = I.native(size, "Image")
-    local function paint() image:SetBrushFromTexture(icon(value() and "check_on" or "check_off"), false) end
-    paint()
-    local text = Kit.text(row, { text = "  " .. label, wrap = false })
-    text.Slot:SetVerticalAlignment(2)
-    R.packages.UIKit.on_press(button, function() change(not value()); paint() end)
-    return button, paint
-end
-
--- items: { {label, value(), change(on)}, ... }: the page's switches as tick boxes in a line under row, always in
--- sight (user 11-20: an "Options" button to open one switch - a box in a box in a box); returns paint() for them all
-function T.options(row, under, items)
-    local line = I.native(under, "HorizontalBox")
-    local paints = {}
-    for i, it in ipairs(items) do
-        local box
-        box, paints[i] = T.check(line, it[1], it[2], it[3])
-        box.Slot:SetPadding({ Left = 0, Top = 2, Right = 18, Bottom = 2 })
-    end
-    return function() for _, p in ipairs(paints) do p() end end
-end
-
--- ---------------------------------------------------------------- the cube
 local W, H, SIDE = 220, 180, 52   -- the place, the cube's half side (px)
 local view = { az = 35, el = -25 }   -- (how it is turned: kept while the game runs)
 local FACES = {   -- normal, corners
@@ -120,8 +38,7 @@ local SHADE = { { 0.37, 0.25, 0.65 }, { 0.29, 0.18, 0.54 }, { 0.18, 0.11, 0.38 }
 local LINES = 24   -- (a face is filled with this many bands, each as thick as their spacing and a
 -- pixel over: no gaps at any turn - user 11-20, bands of a fixed 4 px drew stripes)
 
--- get() -> {x,y,z} the point now (-1..1 each); set(p) picks it; name(p) its name for the caption.
-function T.cube(parent, get, set, name)
+return function(parent, get, set, name)
     local box = I.native(parent, "SizeBox")
     box:SetWidthOverride(W); box:SetHeightOverride(H)
     box.Slot:SetHorizontalAlignment(2)
@@ -264,5 +181,4 @@ function T.cube(parent, get, set, name)
     draw()
     return box, draw
 end
-return T
 end

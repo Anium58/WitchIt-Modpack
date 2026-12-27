@@ -76,6 +76,19 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "94727489ab4a1b9ddec5ef9fbeef40d3747a2d18c1e3652a39edb66cc83217b7"
+    },
+    "0.1.7": {
+     "folders": [
+      "CreativeToolsPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.2",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.3",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.4",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.* >=0.2.1"
+     },
+     "sha256": "d42dba5fe65cd6191b563fab3777ce6fe657b8c82514ec817f63194bf86c6f4f"
     }
    }
   },
@@ -117,6 +130,20 @@
       "monroth/WitchIt-Modpack:windowkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "4f5b8617b20c3a1a851f47446d5185dddf37b9430966e8a8f63a078e89adcdfe"
+    },
+    "0.41.2": {
+     "folders": [
+      "ImposturousCustomMaps"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.2",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.3",
+      "monroth/WitchIt-Core:ruleskit": "0.1.* >=0.1.2",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3",
+      "monroth/WitchIt-Modpack:windowkit": "0.2.* >=0.2.1"
+     },
+     "sha256": "c5a399e8dda5f00c6c64c89d021c97691182d4a691b6ff944631fc8d5c2ced82"
     }
    }
   },
@@ -139,6 +166,15 @@
       "monroth/WitchIt-Core:core": "0.5.* >=0.5.4"
      },
      "sha256": "8c8d18ca5c47e8ec5e6a3abb07205002be207bbf3cf691af6e2ce66147bffecb"
+    },
+    "0.1.1": {
+     "folders": [
+      "WitchCursor"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7"
+     },
+     "sha256": "ef674f4dd294107d30749e7d6fda5b55b4dcc5c709884ddb4ca5965f84dd4da1"
     }
    }
   }

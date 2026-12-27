@@ -158,7 +158,8 @@ do
     post.UpdateScaleBoxContent(tab)
     assert(tab.NeedsUniformScale and shown.X == 2 and shown.Z == 2 and shown.lock == 1, 'one size box, no lock')
     local function clamp(a, wanted) local v; post.DetermineClampActorScale(nil, a, wanted, {set = function(_, x) v = x end}); return v end
-    assert(clamp(block, 400) == 400 and clamp(lamp, 0.01) == 0.01 and clamp(block, -2) == 0, 'any size of 0 or more')
+    assert(clamp(block, 400) == 400 and clamp(lamp, 0.004) == 0.004, 'any size')
+    assert(clamp(block, 0) == 0.001 and clamp(block, -2) == 0.001, 'never nothing at all (Anium 26.12)')
     assert(clamp(start, 7) == nil, 'a block the game does not size keeps its own')
     -- a number typed for a group: what of it is selected changes by as much as the first did (Anium 20.12: 1 and 0.5,
     -- 0.5 typed -> 0.5 and 0.25), the others take the number
@@ -184,7 +185,44 @@ do
     type_size({big, small, prop, pad2}, function(s) s.Y = 2 end)
     assert(big.scale.Y == 2 and small.scale.Y == 1 and small.scale.X == .25, 'one side typed: that side alone')
     assert(prop.scale.Y == 1 and pad2.scale.X == 2 and pad2.scale.Y == 2, 'a prop keeps one size on every side, a pad too')
+    -- the size boxes: two digits as the game's, a small size as many as it needs - as shown, and as a typed one is taken
+    do
+        FText = FText or function(s) return s end
+        local function field(n) return {GetAddress = function() return n end, SetText = function(self, t) self.text = t end} end
+        local tab = {TargetActor = sized('BP_Block_C', 1.234, .004, 12), ScaleX = field(1), ScaleY = field(2), ScaleZ = field(3), LocationX = field(4)}
+        function tab:UpdateScaleTextFields() post.UpdateScaleTextFields(self) end
+        tab:UpdateScaleTextFields()
+        assert(tostring(tab.ScaleX.text) == '1.23' and tostring(tab.ScaleY.text) == '0.004' and tostring(tab.ScaleZ.text) == '12.00', 'shown: ' .. tostring(tab.ScaleY.text))
+        local function digits(value) local text; post.Get2DigitsTextForParameterValue(tab, value, {set = function(_, t) text = t end}); return text end
+        pre.UpdateTransformByTextField(tab, tab.ScaleX)
+        assert(tostring(digits(0.004)) == '0.004' and tostring(digits(0.05)) == '0.05' and tostring(digits(0.000123)) == '0.00012' and tostring(digits(3)) == '3.00', 'a typed size keeps its digits')
+        tab.TargetActor.scale.X = .001
+        post.UpdateTransformByTextField(tab)
+        assert(tostring(tab.ScaleX.text) == '0.001', 'the box shows what the object got')
+        assert(digits(0.004) == nil, 'nothing typed: the game writes its own')
+        pre.UpdateTransformByTextField(tab, tab.LocationX)
+        assert(digits(0.004) == nil, 'a place or a turn: the game\'s two digits')
+        post.UpdateTransformByTextField(tab)
+    end
     print('PASS scaling: every object but spawn points and World Properties, at any size; spring pads and lights only alike on every axis')
+end
+
+-- ------------------------------------------------------------ the bell reaches the guests (Anium 26.12)
+do
+    local made
+    dofile('candidate/anium/CreativeToolsPlus/Scripts/bells.lua')({valid = function(a) return a end, post = function(path, fn) assert(path:find(':HandleSpawnedRealActor$')); made = fn end})
+    local function real()
+        local root = {SetIsReplicated = function(self, on) self.replicated = on end}
+        return {root = root, SetReplicates = function(self, on) self.replicated = on end, K2_GetRootComponent = function() return root end}
+    end
+    local bell, door = real(), real()
+    made({IsA = function(_, c) return c:find('BP_Bell_C') ~= nil end}, bell)
+    made({IsA = function() return false end}, door)
+    made({IsA = function() return true end}, nil)
+    assert(bell.replicated and bell.bAlwaysRelevant, 'the host sends its bell')
+    assert(bell.root.replicated, 'and its size, whatever it is')
+    assert(door.replicated == nil, 'the other kinds are the game\'s')
+    print('PASS bells: the host sends the real bell of a bell block')
 end
 
 -- ------------------------------------------------------------ a playtest: physics pause, props kept into the map

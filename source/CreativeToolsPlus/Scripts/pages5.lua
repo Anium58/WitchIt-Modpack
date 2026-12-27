@@ -1,12 +1,12 @@
 -- Creative Tools: the tools' pages (user 11-20: the prototype's design, prototype2.html): each tool's
--- settings drawn as the prototype draws them (tools5.lua) - the main action in the top line, parts in tabs,
+-- settings drawn as the prototype draws them (WindowKit's pages) - the main action in the top line, parts in tabs,
 -- fields two to a row with units, tick boxes, seldom switches under Options (in the row of the page's
 -- choices, each choice as wide as its value), the contact point on a cube.
 -- X: what main.lua lends them (its helpers, settings and actions; view() the window's view now).
 return function(X)
 local R, Kit, scripts, icon, W, num, touch, get, set, v3, creativePC, getLoc, getRot, ANCHORS, anchorFrac, moveActor, GR, S, act, PG, ALIGN, rebuild, sel_now, refresh, copyPlan, mirrorPlan, runPlanGroup, DROP, snapSel, pickModels, replaceSel, on, buildPage, choose, pointRow, snapv = X.R, X.Kit, X.scripts, X.icon, X.W, X.num, X.touch, X.get, X.set, X.v3, X.creativePC, X.getLoc, X.getRot, X.ANCHORS, X.anchorFrac, X.moveActor, X.GR, X.S, X.act, X.PG, X.ALIGN, X.rebuild, X.sel_now, X.refresh, X.copyPlan, X.mirrorPlan, X.runPlanGroup, X.DROP, X.snapSel, X.pickModels, X.replaceSel, X.on, X.buildPage, X.choose, X.pointRow, X.snapv
 local function views() return X.view() end
-local T5 = dofile(scripts .. "tools5.lua")(R, Kit, icon)
+local cubeOf = dofile(scripts .. "cube.lua")(R, Kit, icon)
 local PAGES5 = {}
 local tab5 = {}   -- a tool -> its open tab
 -- The context of the page being built or acted on (main.lua's ctx): the open tabs of a page pulled out
@@ -23,7 +23,7 @@ end
 local function strip(P, key, list, now, pick)
     if cx and cx.hide then return end
     local own = cx
-    T5.tabs(P.box(), list, now, pick, { out = function(name) return X.tabOut(own, key, name) end,
+    Kit.tabs(P.box(), list, now, pick, { out = function(name) return X.tabOut(own, key, name) end,
         pull = function(name, mouse) X.tabPull(own, key, name, mouse) end })
 end
 local function tabs5(P, tool, list)
@@ -42,15 +42,15 @@ end
 -- (tick boxes show the setting itself, again on each refresh: the same setting in two windows agrees)
 -- (into: the row it stands in, else a line of its own)
 local function check(P, key, label, into)
-    local row, paint = T5.check(into or P.box(), label, function() return get(key) == true end, P.wrap(function(on) set(key, on) end))
+    local row, paint = Kit.tick(into or P.box(), label, function() return get(key) == true end, P.wrap(function(on) set(key, on) end))
     if into then row.Slot:SetPadding({ Left = 10, Top = 0, Right = 0, Bottom = 0 }) end
     views().live[#views().live + 1] = paint
 end
--- (the Options button at the end of row, its switches under that row)
-local function options(P, row, list)
+-- (the page's switches: tick boxes in a line)
+local function options(P, list)
     local items = {}
     for i, e in ipairs(list) do items[i] = { e[2], function() return get(e[1]) == true end, P.wrap(function(on) set(e[1], on) end) } end
-    views().live[#views().live + 1] = T5.options(row, P.box(), items)
+    views().live[#views().live + 1] = Kit.ticks(P.box(), items)
 end
 -- The contact point (or Copies' turning point) on the cube: a dot of the box, or a point of a face.
 local function anchorName(p)
@@ -60,7 +60,7 @@ local function anchorName(p)
     return string.format("Point %.0f / %.0f / %.0f %%", p[1] * 100, p[2] * 100, p[3] * 100)
 end
 local function cube(P)
-    T5.cube(P.box(), P.wrap(function() local f = anchorFrac(); return { f.X, f.Y, f.Z } end),
+    cubeOf(P.box(), P.wrap(function() local f = anchorFrac(); return { f.X, f.Y, f.Z } end),
         P.wrap(function(p) W.setAnchor(v3(p[1], p[2], p[3])); touch() end), anchorName)
 end
 PAGES5.Brush = function(P, pc, sel, lights, B, head)
@@ -71,12 +71,12 @@ PAGES5.Brush = function(P, pc, sel, lights, B, head)
     end)
     local tab = tabs5(P, "Brush", { "Placement", "Rotation", "Contact", "Replace" })
     if tab == "Placement" then
-        T5.grid(P.box(), { cell(P, "spacing", "Spacing", "m", 0.25, 2, 0), cell(P, "scatter", "Scatter", "m", 0.25, 2, 0),
+        Kit.grid(P.box(), { cell(P, "spacing", "Spacing", "m", 0.25, 2, 0), cell(P, "scatter", "Scatter", "m", 0.25, 2, 0),
             cell(P, "count", "Density", nil, 1, 0, 1), cell(P, "zOff", "Lift", "cm", 1, 0),
             cell(P, "sMin", "Smallest", nil, 0.05, 2), cell(P, "sMax", "Largest", nil, 0.05, 2) })
         check(P, "align", "Follow ground")
     elseif tab == "Rotation" then
-        T5.grid(P.box(), { cell(P, "yawMin", "Yaw", "deg", 5), cell(P, "yawMax", "to", "deg", 5),
+        Kit.grid(P.box(), { cell(P, "yawMin", "Yaw", "deg", 5), cell(P, "yawMax", "to", "deg", 5),
             cell(P, "pitchMin", "Pitch", "deg", 5), cell(P, "pitchMax", "to", "deg", 5),
             cell(P, "rollMin", "Roll", "deg", 5), cell(P, "rollMax", "to", "deg", 5) })
     elseif tab == "Contact" then cube(P)
@@ -131,7 +131,7 @@ local function line(P, row)
             local at = L.pos()
             local f
             local function moved() L.setPos(f[1]:GetValue(), f[2]:GetValue(), f[3]:GetValue()) end
-            f = T5.grid(P.box(), { { "X", at.X, P.wrap(moved), step = 10, digits = 1 }, { "Y", at.Y, P.wrap(moved), step = 10, digits = 1 },
+            f = Kit.grid(P.box(), { { "X", at.X, P.wrap(moved), step = 10, digits = 1 }, { "Y", at.Y, P.wrap(moved), step = 10, digits = 1 },
                 { "Z", at.Z, P.wrap(moved), step = 10, digits = 1 } })
             -- (a point moved by the gizmo or added by a click: its numbers follow)
             local shown = at
@@ -145,9 +145,9 @@ local function line(P, row)
         local r = Kit.flow(P.box())
         Kit.choice(r, { options = { { label = "Follow", value = "line" }, { label = "Keep", value = "model" },
             { label = "Aim", value = "objects" } }, value = get("curveTurn"), on_change = P.wrap(function(v) set("curveTurn", v) end) })
-        views().live[#views().live + 1] = T5.options(r, P.box(), {
+        views().live[#views().live + 1] = Kit.ticks(P.box(), {
             { "Group", function() return get("copiesGroup") == true end, P.wrap(function(on) set("copiesGroup", on) end) } })
-        T5.grid(P.box(), { cell(P, "curveCount", "Copies", nil, 1, 0, 1), cell(P, "curveSpace", "Every", "m", 0.25, 2, 0),
+        Kit.grid(P.box(), { cell(P, "curveCount", "Copies", nil, 1, 0, 1), cell(P, "curveSpace", "Every", "m", 0.25, 2, 0),
             cell(P, "curveLift", "Lift", "cm", 5, 0) })
     end
 end
@@ -189,7 +189,7 @@ PAGES5.Copies = function(P, pc, sel, lights, B, head)
         Kit.choice(row, { options = { { label = "Beside", value = "next" }, { label = "Centre", value = "middle" },
             { label = "Last object", value = "object" }, { label = "Point", value = "point" } },
             value = at, on_change = P.wrap(function(v) set("mirrorAt", v); rebuild() end) })
-        options(P, row, { { "whole", "Whole" }, { "copiesGroup", "Group" } })
+        options(P, { { "whole", "Whole" }, { "copiesGroup", "Group" } })
         if at == "point" then pointRow(P) end
         return
     end
@@ -197,26 +197,26 @@ PAGES5.Copies = function(P, pc, sel, lights, B, head)
         check(P, "copiesGroup", "Group", row)
         -- (how it works, in sight: user 11-20 did not know what the page wanted)
         Kit.text(P.box(), { text = "Select an object, then a copy you moved or turned: that step repeats.", wrap = true, note = true })
-        T5.grid(P.box(), { { "Copies", num(get("copies")), P.wrap(function(v) set("copies", v); refresh() end), min = 0 } })
+        Kit.grid(P.box(), { { "Copies", num(get("copies")), P.wrap(function(v) set("copies", v); refresh() end), min = 0 } })
     elseif m == "numbers" then
-        options(P, row, { { "whole", "Whole" }, { "chain", "Chain" }, { "copiesGroup", "Group" } })
+        options(P, { { "whole", "Whole" }, { "chain", "Chain" }, { "copiesGroup", "Group" } })
         local tab = tabs5(P, "Copies", { "Offset", "Rotation", "Pivot" })
         local copies = { "Copies", num(get("copies")), P.wrap(function(v) set("copies", v); refresh() end), min = 0 }
         if tab == "Offset" then
-            T5.grid(P.box(), { copies, cell(P, "offX", "X", "m", 0.25, 2), cell(P, "offY", "Y", "m", 0.25, 2), cell(P, "offZ", "Z", "m", 0.25, 2) })
+            Kit.grid(P.box(), { copies, cell(P, "offX", "X", "m", 0.25, 2), cell(P, "offY", "Y", "m", 0.25, 2), cell(P, "offZ", "Z", "m", 0.25, 2) })
         elseif tab == "Rotation" then
-            T5.grid(P.box(), { copies, cell(P, "turn", "Yaw", "deg", 5, 1), cell(P, "tiltY", "Pitch", "deg", 5, 1), cell(P, "tiltX", "Roll", "deg", 5, 1) })
+            Kit.grid(P.box(), { copies, cell(P, "turn", "Yaw", "deg", 5, 1), cell(P, "tiltY", "Pitch", "deg", 5, 1), cell(P, "tiltX", "Roll", "deg", 5, 1) })
         else cube(P) end
     else
         Kit.choice(row, { options = { { label = "Object", value = "object" }, { label = "Point", value = "point" } },
             value = get("ringAt"), on_change = P.wrap(function(v) set("ringAt", v); rebuild() end) })
-        options(P, row, { { "ringTurn", "Rotate" }, { "copiesGroup", "Group" } })
+        options(P, { { "ringTurn", "Rotate" }, { "copiesGroup", "Group" } })
         if get("ringAt") == "point" then pointRow(P) end
         Kit.text(P.box(), { text = get("ringAt") == "point" and "Pick the centre point, select the object: copies go round the point."
             or "Select the centre object, then the object to copy round it.", wrap = true, note = true })
         local cells = { { "Copies", num(get("copies")), P.wrap(function(v) set("copies", v); refresh() end), min = 0 }, cell(P, "arc", "Arc", "deg", 15, 0) }   -- (any angle: negative the other way round, past 360 more turns - user 11-21)
         if m == "spiral" then cells[3] = cell(P, "ringRise", "Rise", "cm", 25); cells[4] = cell(P, "ringGrow", "Widen", "cm", 25) end
-        T5.grid(P.box(), cells)
+        Kit.grid(P.box(), cells)
     end
 end
 -- Arrange: the part its tile chose (Drop, Line up, Tidy - shown as Drop, Align, Match).
@@ -228,8 +228,8 @@ PAGES5.Arrange = function(P, pc, sel, lights, B, head)
         -- unreadable, live VM2 22.11)
         Kit.choice(Kit.row(P.box(), "Fall"), { options = DROP.list,
             value = get("snapDir"), on_change = P.wrap(function(d) set("snapDir", d) end) })
-        options(P, Kit.flow(P.box()), { { "whole", "Whole" } })
-        T5.grid(P.box(), { cell(P, "snapDist", "Range", "m", 10, 0, 0) })
+        options(P, { { "whole", "Whole" } })
+        Kit.grid(P.box(), { cell(P, "snapDist", "Range", "m", 10, 0, 0) })
         if S.snapGoal then P.button("Clear point", function() S.snapGoal = nil; refresh() end) end
         cube(P)
     elseif part == "Line up" then

@@ -108,6 +108,24 @@ return function(R,C,D,B)
         capture:CaptureScene()
     end
 
+    -- A guest's monitors and cameras come without their pairing (the host's): a monitor finds its camera by the markers'
+    -- numbers as it is used - either may have come last, and a camera's class tells nothing as it begins play (Anium
+    -- 26.12: "camera doesnt work for clients"; two players, 27.12: no camera at the guest's monitor).
+    local function cameraOf(monitor)
+        local function near(actor,m) local l=actor:K2_GetActorLocation();return math.abs(l.X-m.x)<1 and math.abs(l.Y-m.y)<1 end
+        local number
+        for _,m in ipairs(built.markers) do
+            if m.rec.cat==D.MISC and m.rec.type==D.M.MONITOR and near(monitor,m) then number=m.rec.p[1] end
+        end
+        for _,m in ipairs(built.markers) do
+            if m.rec.cat==D.MISC and m.rec.type==D.M.SECURITY_CAMERA and m.rec.p[1]==number then
+                for _,camera in ipairs(R.find_all(D.class('B_SpyCamera'))) do if near(camera,m) then return camera end end
+            end
+        end
+    end
+    hooks.pre(D.class('B_SpyMonitor')..':Interact',function(monitor)
+        if built and not R.valid(monitor.MyCamera) then monitor.MyCamera=cameraOf(monitor) end
+    end)
     -- One entry's actor: its properties set before it starts, resting on its point, a sign's picture.
     -- init(actor) runs before it starts too (the editor's look: not replicated); class: the loaded
     -- class (the path is loaded now otherwise). The match's replicated actors are the host's; every
@@ -118,6 +136,10 @@ return function(R,C,D,B)
         local spawn=e.host and not init and R.native.spawn or R.native.spawn_local
         local actor,why=spawn(class or D.class(e.class),world,placement,function(actor)
             for k,v in pairs(e.props or {}) do actor[k]=v end
+            -- The map's own objects are there for every player wherever they look from, as those of the game's map are
+            -- (part of its level). A guest's machine drops a spawned one 5 seconds after it is over 150 m from its view,
+            -- and the Q map looks from far above: its buttons went grey, their objects gone (Anium 04.12, 26.12).
+            if spawn==R.native.spawn then actor.bAlwaysRelevant=true end
             if init then init(actor) end
         end)
         if not actor then return nil,why end
@@ -199,10 +221,7 @@ return function(R,C,D,B)
         local storm,bomb,portal=one('B_SabotageStorm'),one('B_SabotageBomb'),one('B_SabotagePortal')
         if gs:HasAuthority() then
             M.sabotages()
-            if storm then
-                storm.StormCrystals=b.by.B_SabotageStormCrystal or {}
-                for _,c in ipairs(b.by.B_SabotageStormCrystal or {}) do c.SabotageStorm=storm end
-            end
+            if storm then storm.StormCrystals=b.by.B_SabotageStormCrystal or {} end
             if bomb then bomb.Cauldrons=b.by.B_SabotageBombCauldron or {} end
             local vote=(b.by.B_VoteStarterSpawnPoint or {})[1]
             if vote then gs.VoteStarterSpawnPoint=vote end
@@ -215,6 +234,8 @@ return function(R,C,D,B)
             gs.PlayerNameVisibleDistance=2000.0
         end
         if storm then
+            -- (a crystal can be used only while the storm it knows is on: the guests' too, whose crystals may come first)
+            for _,c in ipairs(R.find_all(D.class('B_SabotageStormCrystal'))) do c.SabotageStorm=storm end
             local pp=R.find('/Script/Engine.PostProcessVolume')
             if not pp then pp=R.native.spawn_local('/Script/Engine.PostProcessVolume',b.world,{X=0,Y=0,Z=0},function(a) a.bUnbound=true end) end
             storm.PostProcessVolume=pp
@@ -260,29 +281,11 @@ return function(R,C,D,B)
     end
     C.net.watch('imp.markers',function(value) wire=value;guest() end)
     C.on_session(guest)
-    -- A guest's monitors and cameras replicate without their pairing: pair them by the markers' numbers.
-    local function near(actor,m) local l=actor:K2_GetActorLocation();return math.abs(l.X-m.x)<1 and math.abs(l.Y-m.y)<1 end
-    local function pair()
-        local cameras={}
-        for _,m in ipairs(built.markers) do
-            if m.rec.cat==D.MISC and m.rec.type==D.M.SECURITY_CAMERA then
-                for _,cam in ipairs(R.find_all(D.class('B_SpyCamera'))) do if near(cam,m) then cameras[m.rec.p[1]]=cam end end
-            end
-        end
-        for _,m in ipairs(built.markers) do
-            if m.rec.cat==D.MISC and m.rec.type==D.M.MONITOR and cameras[m.rec.p[1]] then
-                for _,monitor in ipairs(R.find_all(D.class('B_SpyMonitor'))) do
-                    if near(monitor,{x=m.x,y=m.y}) then monitor.MyCamera=cameras[m.rec.p[1]] end
-                end
-            end
-        end
-    end
-    -- Replicated actors reach a guest after its build: link each as it begins play.
-    for _,c in ipairs({'B_SabotagePortal','B_SabotageStorm','B_SabotageBomb','B_SpyMonitor','B_SpyCamera'}) do
-        hooks.post(D.class(c)..':ReceiveBeginPlay',function(actor)
-            if not built or actor:HasAuthority() then return end
-            if c=='B_SpyMonitor' or c=='B_SpyCamera' then pair() else M.link() end
-        end)
+    -- Replicated actors reach a guest before or after its build: link each as it begins play too. (B_SabotageActor's event
+    -- is the portal's, which has none of its own: the runes of a guest never knew their portal and stayed unseen - Anium
+    -- 26.12, two players 27.12.)
+    for _,c in ipairs({'B_SabotageActor','B_SabotageStorm','B_SabotageBomb'}) do
+        hooks.post(D.class(c)..':ReceiveBeginPlay',function(actor) if built and not actor:HasAuthority() then M.link() end end)
     end
     hooks.post('/Game/UserInterface/ImpostorMode/WB_ImpostorHUD.WB_ImpostorHUD_C:Construct',function(w) if built then M.hud(w) end end)
     -- A sabotage button on the Q map: the screen centres its slot on the object (alignment 0.5), but the slot keeps
@@ -314,11 +317,15 @@ return function(R,C,D,B)
         if not (built and built.map and R.valid(built.map.actor)) then return end
         retaking=true;R.finally(picture,function() retaking=false end,built.map)
     end)
-    -- Names through walls: creative blocks are WorldDynamic, which the name check traces through; on a
-    -- custom Imposturous map they block it like the walls of the original map (local, nothing replicates).
+    -- Creative blocks are WorldDynamic, which the check of the names over heads looks through and the ghost flies
+    -- through; on a custom Imposturous map they are walls like those of the original map (local, nothing replicates).
+    -- All of a block's meshes: a house has its body, roof or beams in further ones (Anium 26.12: "the roof in
+    -- imposturous still has no collision for camera (ghost) and some houses the body").
+    local MESH=StaticFindObject('/Script/Engine.StaticMeshComponent')
     hooks.post(BLOCKS..':ReceiveBeginPlay',function(block)
-        local mesh=block.StaticMesh
-        if R.valid(mesh) and mesh:GetCollisionObjectType()==1 then mesh:SetCollisionObjectType(0) end
+        for _,mesh in ipairs(R.values(block:K2_GetComponentsByClass(MESH))) do
+            if mesh:GetCollisionObjectType()==1 then mesh:SetCollisionObjectType(0) end
+        end
     end)
     -- A monitor lights up only when someone steps into its zone while the round runs; a player already
     -- standing there when the monitors switch on gets the light too.

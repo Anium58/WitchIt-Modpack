@@ -583,8 +583,9 @@ local function exportGroup(pc)
     if #members == 0 then return false, "that group has no objects in this map" end
     local c, mn = WK.groupBox(members)
     local base = { X = c.X, Y = c.Y, Z = mn.Z }        -- bottom middle of the group
+    -- (the name its author gave the map: the file may be given to others - it had the map file's whole path, with the
+    -- author's Windows user name, in it and in its own name, TODO 404)
     local mapName = G.mapName or "?"
-    mapName = mapName:gsub("%.[%w]+$", "")
     local data = { version = 1, name = groupName(root), map = mapName, date = os.date("%Y-%m-%d %H:%M"), groups = {}, objs = {} }
     local stored, place = {}, {}   -- (the objects as stored, and each one's number there)
     local function walk(gid, depth)

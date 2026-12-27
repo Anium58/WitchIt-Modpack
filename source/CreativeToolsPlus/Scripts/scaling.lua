@@ -40,11 +40,41 @@ return function(R, together)
     -- nonegative число в каждое из полей"). The game clamps every size in one place, the controller's
     -- DetermineClampActorScale (blocks 0.1-25, lights 0.4-3, props by their mesh), behind the size boxes and the gizmo
     -- alike - in the editor only: a map loads any size, and the host takes any size a player sends. A block the game
-    -- does not let be sized keeps its 1 (spawn points, World Properties); below 0 is 0.
+    -- does not let be sized keeps its 1 (spawn points, World Properties). Never nothing at all (Anium 26.12: "thing
+    -- shouldnt scale to 0 / always bigger / but possible smaller than 0.01"): an object of size 0 cannot be seen or
+    -- clicked any more, and below 0.0001 the engine takes a size for 0.
+    local SMALLEST = .001
     R.post(CR .. ':DetermineClampActorScale', function(_, actor, wanted, out)
         actor = R.valid(actor)
         if not actor or actor.IsScalable == false or type(wanted) ~= 'number' then return end
-        out:set(math.max(wanted, 0))
+        out:set(math.max(wanted, SMALLEST))
+    end)
+    -- What a size box shows: two digits, as the game's panel; a small size as many as it needs. (The panel rounds a typed
+    -- number to two digits before it takes it: 0.004 became 0.)
+    local function shown(size)
+        if size >= .1 or size <= 0 then return string.format('%.2f', size) end
+        return (string.format('%.' .. math.ceil(1 - math.log(size, 10)) .. 'f', size):gsub('0+$', ''))
+    end
+    -- The panel shows a prop's size divided by its default size but takes what is typed as the size itself (a cutlass of
+    -- default 1.2 typed 2 shows 1.67): it shows the size itself, as it takes it and as these tools show it.
+    R.post(TAB .. ':UpdateScaleTextFields', function(tab)
+        local actor = R.valid(tab.TargetActor)
+        if not actor then return end
+        local s = actor:GetActorScale3D()
+        for axis, field in pairs({X = tab.ScaleX, Y = tab.ScaleY, Z = tab.ScaleZ}) do
+            if R.valid(field) then field:SetText(FText(shown(s[axis]))) end
+        end
+    end)
+    local taking = false   -- (a number typed in a size box is being taken)
+    R.pre(TAB .. ':UpdateTransformByTextField', function(tab, field)
+        local box = field:GetAddress()
+        taking = box == tab.ScaleX:GetAddress() or box == tab.ScaleY:GetAddress() or box == tab.ScaleZ:GetAddress()
+    end)
+    R.post(TAB .. ':Get2DigitsTextForParameterValue', function(_, value, out)
+        if taking then out:set(FText(shown(value))) end
+    end)
+    R.post(TAB .. ':UpdateTransformByTextField', function(tab)
+        if taking then taking = false; tab:UpdateScaleTextFields() end   -- (what was typed may not be what it got: 0)
     end)
     R.pre(CR .. ':StopModifyingAndDraggingActor', function(pc)
         for _, actor in ipairs(R.values(pc.SelectedActors)) do actor = even_only(actor); if actor then even(actor) end end
